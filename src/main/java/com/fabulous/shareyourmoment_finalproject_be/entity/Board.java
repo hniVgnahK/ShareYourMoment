@@ -1,0 +1,27 @@
+package com.fabulous.shareyourmoment_finalproject_be.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@Entity
+@Table(name = "boards")
+public class Board extends BaseEntity {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private User user;
+
+    @Column(length = 100, nullable = false)
+    private String name;
+
+    @Column(name = "is_private", nullable = false)
+    private boolean isPrivate;
+}
