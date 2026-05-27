@@ -3,6 +3,7 @@ package com.fabulous.shareyourmoment_finalproject_be.security;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -25,12 +26,21 @@ public class SecurityConfig {
         http
                 .csrf(AbstractHttpConfigurer::disable) // Tắt CSRF vì chúng ta dùng JWT
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/api/auth/**",
-                                "/v3/api-docs/**",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html") // Mở cửa tự do cho Đăng ký/Đăng nhập
-                        .permitAll()
+                        // Cho phép tất cả các phương thức (GET, POST,...) gọi vào auth công khai
+                        .requestMatchers("/api/auth/**").permitAll()
+
+                        // Cho phép xem tài liệu API công khai
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+
+                        .requestMatchers(HttpMethod.GET, "/api/pins").permitAll()
+
+                        // Hiện dề xuất cho guest
+                        .requestMatchers(HttpMethod.GET, "/api/pins/{id}/recommendations").permitAll()
+
+                        // Hiện bình luận cho guest
+                        .requestMatchers(HttpMethod.GET, "/api/comments/pin/{pinId}").permitAll()
+
+                        // Các request còn lại bắt buộc phải có Token
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session

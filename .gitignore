@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+google-credentials.json
+application.properties

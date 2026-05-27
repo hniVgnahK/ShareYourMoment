@@ -22,6 +22,9 @@ public class Board extends BaseEntity {
     @Column(length = 100, nullable = false)
     private String name;
 
+    @Column(length = 500)
+    private String description;
+
     @Column(name = "is_private", nullable = false)
     private boolean isPrivate;
 }

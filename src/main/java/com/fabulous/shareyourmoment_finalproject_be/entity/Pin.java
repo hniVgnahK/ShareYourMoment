@@ -27,4 +27,8 @@ public class Pin extends BaseEntity{
 
     @Column(columnDefinition = "TEXT")
     private String description;
+
+    @Builder.Default
+    @Column(name = "is_deleted")
+    private boolean isDeleted = false;
 }

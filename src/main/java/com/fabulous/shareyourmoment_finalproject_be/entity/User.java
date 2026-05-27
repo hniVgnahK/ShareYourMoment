@@ -52,7 +52,7 @@ public class User extends BaseEntity implements UserDetails {
     // Trả về email làm username để đăng nhập
     @Override
     public String getUsername(){
-        return this.username;
+        return this.email;
     }
 
     // Các cấu hình khóa tài khoản cực kỳ thực tế!

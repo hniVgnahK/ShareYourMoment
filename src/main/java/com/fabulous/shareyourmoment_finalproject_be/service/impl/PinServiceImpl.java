@@ -1,0 +1,155 @@
+package com.fabulous.shareyourmoment_finalproject_be.service.impl;
+
+import com.fabulous.shareyourmoment_finalproject_be.dto.VisionAnalysisResult;
+import com.fabulous.shareyourmoment_finalproject_be.dto.request.EditPinRequest;
+import com.fabulous.shareyourmoment_finalproject_be.dto.request.PinRequest;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.PinResponse;
+import com.fabulous.shareyourmoment_finalproject_be.entity.*;
+import com.fabulous.shareyourmoment_finalproject_be.repository.PinRepository;
+import com.fabulous.shareyourmoment_finalproject_be.repository.PinTagRepository;
+import com.fabulous.shareyourmoment_finalproject_be.repository.TagRepository;
+import com.fabulous.shareyourmoment_finalproject_be.repository.UserRepository;
+import com.fabulous.shareyourmoment_finalproject_be.service.PinService;
+import com.fabulous.shareyourmoment_finalproject_be.service.VisionAIService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class PinServiceImpl implements PinService {
+    private final PinRepository pinRepository;
+    private final UserRepository userRepository;
+    private final PinTagRepository pinTagRepository;
+    private final TagRepository tagRepository;
+    private final VisionAIService visionAIService;
+
+    private User getCurrentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng hiện tại"));
+    }
+
+    @Override
+    @Transactional
+    public PinResponse createPin(PinRequest request) {
+        User currentUser = getCurrentUser();
+        // Gọi AI phân tích hình ảnh
+        VisionAnalysisResult aiResult = visionAIService.analyzeImage(request.getImageUrl());
+        // Kiểm duyệt nội dung
+        if(!aiResult.isSafe()){
+            // Ném lỗi và không lưu ảnh vào db
+            throw new RuntimeException("Từ chối đăng tải: Bức ảnh vi phạm tiêu chuẩn cộng đồng (chứa nội dung nhạy cảm hoặc bạo lực).");
+        }
+        Pin pin = Pin.builder()
+                .imageUrl(request.getImageUrl())
+                .title(request.getTitle())
+                .description(request.getDescription())
+                .user(currentUser)
+                .build();
+        Pin savedPin = pinRepository.save(pin);
+        // Tự động gán thẻ cho ảnh (Auto tagging)
+        for (Map.Entry<String, Float> entry : aiResult.getTags().entrySet()) {
+            String tagName = entry.getKey();
+            Float confidenceScore = entry.getValue();
+            // Tìm Tag trong DB, nếu chưa có thì tạo mới
+            Tag tag = tagRepository.findByName(tagName)
+                    .orElseGet(() -> tagRepository.save(Tag.builder().name(tagName).build()));
+            // Tạo liên kết PinTag
+            PinTagId pinTagId = new PinTagId(savedPin.getId(), tag.getId());
+            PinTag pinTag = PinTag.builder()
+                    .id(pinTagId)
+                    .pin(savedPin)
+                    .tag(tag)
+                    .confidenceScore(confidenceScore)
+                    .build();
+            pinTagRepository.save(pinTag);
+        }
+        return mapToResponse(savedPin);
+    }
+
+    @Override
+    public List<PinResponse> getAllPins() {
+        List<Pin> pins = pinRepository.findAllByIsDeletedFalseOrderByIdDesc();
+        return pins.stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<PinResponse> getRecommendedPins(Long pinId) {
+        // Kiểm tra xem ảnh gốc có tồn tại không
+        pinRepository.findById(pinId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy bức ảnh này"));
+
+        // Lấy Top 10 ảnh liên quan nhất (phân trang trang 0, kích thước 10)
+        Pageable topTen = PageRequest.of(0, 10);
+
+        List<Pin> recommendedPins = pinRepository.findRecommendedPins(pinId, topTen);
+
+        // Chuyển đổi thành DTO trả về cho Frontend
+        return recommendedPins.stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public PinResponse editPin(Long pinId, EditPinRequest request) {
+        User currentUser = getCurrentUser();
+
+        // Chỉ tìm ảnh chưa bị xóa
+        Pin pin = pinRepository.findByIdAndIsDeletedFalse(pinId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy ảnh hoặc ảnh đã bị xóa"));
+
+        // Kiểm tra quyền sở hữu
+        if (!pin.getUser().getId().equals(currentUser.getId())) {
+            throw new RuntimeException("Bạn không có quyền chỉnh sửa ảnh của người khác");
+        }
+
+        // Cập nhật thông tin
+        pin.setTitle(request.getTitle());
+        pin.setDescription(request.getDescription());
+
+        Pin updatedPin = pinRepository.save(pin);
+        return mapToResponse(updatedPin);
+    }
+
+    @Override
+    @Transactional
+    public void deletePin(Long pinId) {
+        User currentUser = getCurrentUser();
+
+        Pin pin = pinRepository.findByIdAndIsDeletedFalse(pinId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy ảnh hoặc ảnh đã bị xóa từ trước"));
+
+        // Kiểm tra quyền sở hữu
+        if (!pin.getUser().getId().equals(currentUser.getId())) {
+            throw new RuntimeException("Bạn không có quyền xóa ảnh của người khác");
+        }
+
+        // Kích hoạt Xóa mềm
+        pin.setDeleted(true);
+        pinRepository.save(pin);
+    }
+
+    // Hàm chuyển đổi Entity -> DTO
+    private PinResponse mapToResponse(Pin pin) {
+        return PinResponse.builder()
+                .id(pin.getId())
+                .imageUrl(pin.getImageUrl())
+                .title(pin.getTitle())
+                .description(pin.getDescription())
+                .authorId(pin.getUser().getId())
+                .authorName(pin.getUser().getUsername())
+                .authorAvatar(pin.getUser().getAvatarUrl())
+                .build();
+    }
+}
