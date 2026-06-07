@@ -3,6 +3,7 @@ package com.fabulous.shareyourmoment_finalproject_be.service.impl;
 import com.fabulous.shareyourmoment_finalproject_be.dto.VisionAnalysisResult;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.EditPinRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.PinRequest;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.PinResponse;
 import com.fabulous.shareyourmoment_finalproject_be.entity.*;
 import com.fabulous.shareyourmoment_finalproject_be.repository.PinRepository;
@@ -12,6 +13,7 @@ import com.fabulous.shareyourmoment_finalproject_be.repository.UserRepository;
 import com.fabulous.shareyourmoment_finalproject_be.service.PinService;
 import com.fabulous.shareyourmoment_finalproject_be.service.VisionAIService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -55,8 +57,24 @@ public class PinServiceImpl implements PinService {
                 .user(currentUser)
                 .build();
         Pin savedPin = pinRepository.save(pin);
+
+        // Lấy danh sách tag từ AI[cite: 3]
+        Map<String, Float> finalTags = new java.util.HashMap<>(aiResult.getTags());
+
+        // Thêm User Tags (nếu có) với điểm tin cậy tuyệt đối là 1.0f (100%)
+        if (request.getUserTags() != null && !request.getUserTags().isEmpty()) {
+            for (String userTag : request.getUserTags()) {
+                // Chuẩn hóa chuỗi (in thường, xóa khoảng trắng thừa) để tránh trùng lặp
+                String standardizedTag = userTag.trim().toLowerCase();
+                if (!standardizedTag.isEmpty()) {
+                    // Nếu thẻ đã tồn tại do AI tìm ra, nó sẽ bị ghi đè với điểm 1.0f
+                    finalTags.put(standardizedTag, 1.0f);
+                }
+            }
+        }
+
         // Tự động gán thẻ cho ảnh (Auto tagging)
-        for (Map.Entry<String, Float> entry : aiResult.getTags().entrySet()) {
+        for (Map.Entry<String, Float> entry : finalTags.entrySet()) {
             String tagName = entry.getKey();
             Float confidenceScore = entry.getValue();
             // Tìm Tag trong DB, nếu chưa có thì tạo mới
@@ -76,11 +94,27 @@ public class PinServiceImpl implements PinService {
     }
 
     @Override
-    public List<PinResponse> getAllPins() {
-        List<Pin> pins = pinRepository.findAllByIsDeletedFalseOrderByIdDesc();
-        return pins.stream()
+    public PageResponse<PinResponse> getAllPins(int page, int size) {
+        // Tạo đối tượng cấu hình phân trang
+        Pageable pageable = PageRequest.of(page, size);
+
+        // Lấy dữ liệu từ DB (Chỉ lấy đủ số lượng của trang đó)
+        Page<Pin> pinPage = pinRepository.findAllByIsDeletedFalseOrderByIdDesc(pageable);
+
+        // Chuyển đổi từ Entity sang DTO
+        List<PinResponse> content = pinPage.getContent().stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+
+        // Đóng gói vào PageResponse chuẩn
+        return com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse.<PinResponse>builder()
+                .content(content)
+                .pageNumber(pinPage.getNumber())
+                .pageSize(pinPage.getSize())
+                .totalElements(pinPage.getTotalElements())
+                .totalPages(pinPage.getTotalPages())
+                .isLast(pinPage.isLast())
+                .build();
     }
 
     @Override
@@ -138,6 +172,43 @@ public class PinServiceImpl implements PinService {
         // Kích hoạt Xóa mềm
         pin.setDeleted(true);
         pinRepository.save(pin);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<PinResponse> getUserProfilePins(Long userId, String tab, int page, int size) {
+        // Khởi tạo đối tượng phân trang
+        Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
+        Page<Pin> pinPage;
+
+        // Dựa vào giá trị của tab để gọi câu lệnh truy vấn phù hợp
+        switch (tab.toLowerCase()) {
+            case "created":
+                pinPage = pinRepository.findCreatedPinsByUserId(userId, pageable);
+                break;
+            case "saved":
+                pinPage = pinRepository.findSavedPinsFromOthers(userId, pageable);
+                break;
+            case "all":
+            default:
+                pinPage = pinRepository.findAllProfilePins(userId, pageable);
+                break;
+        }
+
+        // Chuyển đổi danh sách thực thể (Entity) sang định dạng phản hồi (DTO)
+        List<PinResponse> content = pinPage.getContent().stream()
+                .map(this::mapToResponse)
+                .collect(java.util.stream.Collectors.toList());
+
+        // Đóng gói vào đối tượng PageResponse chuẩn
+        return com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse.<PinResponse>builder()
+                .content(content)
+                .pageNumber(pinPage.getNumber())
+                .pageSize(pinPage.getSize())
+                .totalElements(pinPage.getTotalElements())
+                .totalPages(pinPage.getTotalPages())
+                .isLast(pinPage.isLast())
+                .build();
     }
 
     // Hàm chuyển đổi Entity -> DTO

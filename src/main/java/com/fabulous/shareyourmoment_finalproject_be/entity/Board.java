@@ -3,6 +3,8 @@ package com.fabulous.shareyourmoment_finalproject_be.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.util.UUID;
+
 @Getter
 @Setter
 @NoArgsConstructor
@@ -27,4 +29,14 @@ public class Board extends BaseEntity {
 
     @Column(name = "is_private", nullable = false)
     private boolean isPrivate;
+
+    @Column(name = "invite_token", unique = true)
+    private String inviteToken;
+
+    @PrePersist
+    public void generateInviteToken() {
+        if (this.inviteToken == null) {
+            this.inviteToken = UUID.randomUUID().toString();
+        }
+    }
 }

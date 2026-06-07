@@ -7,7 +7,7 @@ import lombok.Data;
 @Builder
 public class AuthResponse {
     private String token;
-    private String username; // Trả về tên để ReactJS hiển thị lên góc màn hình
+    private String email; // Trả về tên để ReactJS hiển thị lên góc màn hình
     private String role; // Trả về Role để ReactJS biết có nên hiện nút "Admin Dashboard" không
     private String avatarUrl;
 }

@@ -4,6 +4,7 @@ import com.fabulous.shareyourmoment_finalproject_be.dto.request.BoardRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.EditBoardRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.SavePinRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.BoardResponse;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.PinResponse;
 import com.fabulous.shareyourmoment_finalproject_be.service.BoardService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -46,5 +47,31 @@ public class BoardController {
     public ResponseEntity<String> deleteBoard(@PathVariable("id") Long id){
         boardService.deleteBoard(id);
         return ResponseEntity.ok("Đã xóa bảng thành công!");
+    }
+
+    // Xem chi tiết 1 Bảng
+    @GetMapping("/{id}")
+    public ResponseEntity<BoardResponse> getBoardById(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(boardService.getBoardById(id));
+    }
+
+    // Xem danh sách Bảng của một người dùng bất kỳ (vào Profile người khác xem)
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<List<BoardResponse>> getUserBoards(@PathVariable("userId") Long userId) {
+        return ResponseEntity.ok(boardService.getUserBoards(userId));
+    }
+
+    @DeleteMapping("/{boardId}/pins/{pinId}")
+    public ResponseEntity<String> removePinFromBoard(
+            @PathVariable("boardId") Long boardId,
+            @PathVariable("pinId") Long pinId) {
+
+        boardService.removePinFromBoard(boardId, pinId);
+        return ResponseEntity.ok("Đã bỏ ghim ảnh khỏi bảng thành công!");
+    }
+
+    @GetMapping("/{id}/pins")
+    public ResponseEntity<List<PinResponse>> getPinsByBoardId(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(boardService.getPinsByBoardId(id));
     }
 }

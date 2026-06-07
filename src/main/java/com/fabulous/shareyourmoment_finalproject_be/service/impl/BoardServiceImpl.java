@@ -4,11 +4,11 @@ import com.fabulous.shareyourmoment_finalproject_be.dto.request.BoardRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.EditBoardRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.SavePinRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.BoardResponse;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.PinResponse;
 import com.fabulous.shareyourmoment_finalproject_be.entity.*;
-import com.fabulous.shareyourmoment_finalproject_be.repository.BoardPinRepository;
-import com.fabulous.shareyourmoment_finalproject_be.repository.BoardRepository;
-import com.fabulous.shareyourmoment_finalproject_be.repository.PinRepository;
-import com.fabulous.shareyourmoment_finalproject_be.repository.UserRepository;
+import com.fabulous.shareyourmoment_finalproject_be.entity.enums.CollaboratorRole;
+import com.fabulous.shareyourmoment_finalproject_be.entity.enums.CollaboratorStatus;
+import com.fabulous.shareyourmoment_finalproject_be.repository.*;
 import com.fabulous.shareyourmoment_finalproject_be.service.BoardService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,6 +26,7 @@ public class BoardServiceImpl implements BoardService {
     private final UserRepository userRepository;
     private final PinRepository pinRepository;
     private final BoardPinRepository boardPinRepository;
+    private final BoardCollaboratorRepository boardCollaboratorRepository;
 
     // lâ thông tin user từ JWT token
     private User getCurrentUser() {
@@ -60,15 +61,14 @@ public class BoardServiceImpl implements BoardService {
     }
 
     @Override
+    @Transactional
     public void savePinToBoard(SavePinRequest request) {
         User currentUser = getCurrentUser();
         // Tìm Bảng (Board) và kiểm tra xem nó có tồn tại không
         Board board = boardRepository.findById(request.getBoardId())
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy bảng lưu trữ"));
-        // Kiểm tra xem Bảng này có thuộc về User đang đăng nhập không?
-        if (!board.getUser().getId().equals(currentUser.getId())) {
-            throw new RuntimeException("Bạn không có quyền ghim ảnh vào bảng của người khác");
-        }
+        // Dùng hàm kiểm tra quyền tổng hợp (Hỗ trợ cả Chủ Bảng và EDITOR)
+        validateBoardEditAccess(board, currentUser);
         // Tìm Ảnh (Pin) xem có tồn tại không
         Pin pin = pinRepository.findById(request.getPinId())
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy ảnh"));
@@ -123,6 +123,65 @@ public class BoardServiceImpl implements BoardService {
         boardRepository.delete(board);
     }
 
+    @Override
+    public BoardResponse getBoardById(Long boardId) {
+        Long currentUserId = getCurrentUserIdSafely(); // Có thể là null nếu là Guest
+
+        Board board = boardRepository.findByIdWithAccessControl(boardId, currentUserId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy Bảng hoặc bạn không có quyền truy cập Bảng này"));
+
+        return mapToResponse(board);
+    }
+
+    @Override
+    public List<BoardResponse> getUserBoards(Long targetUserId) {
+        Long currentUserId = getCurrentUserIdSafely();
+
+        List<Board> boards = boardRepository.findVisibleBoardsByUserId(targetUserId, currentUserId);
+
+        return boards.stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public void removePinFromBoard(Long boardId, Long pinId) {
+        User currentUser = getCurrentUser();
+
+        Board board = boardRepository.findById(boardId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy bảng lưu trữ"));
+
+        // Tái sử dụng logic kiểm tra quyền (Chủ bảng và EDITOR mới được xóa ảnh khỏi bảng)
+        validateBoardEditAccess(board, currentUser);
+
+        BoardPinId boardPinId = new BoardPinId(boardId, pinId);
+
+        BoardPin boardPin = boardPinRepository.findById(boardPinId)
+                .orElseThrow(() -> new RuntimeException("Bức ảnh này không tồn tại trong bảng"));
+
+        // Xóa liên kết (Bỏ ghim). Bức ảnh gốc trong bảng Pin vẫn an toàn.
+        boardPinRepository.delete(boardPin);
+    }
+
+    @Override
+    public List<PinResponse> getPinsByBoardId(Long boardId) {
+        // Lấy ID người dùng (Nếu là GUEST thì trả về null)
+        Long currentUserId = getCurrentUserIdSafely();
+
+        // Nếu Bảng Private mà User không có quyền, nó sẽ văng lỗi ngay lập tức!
+        boardRepository.findByIdWithAccessControl(boardId, currentUserId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy Bảng hoặc bạn không có quyền xem Bảng này"));
+
+        // Lấy danh sách ảnh hợp lệ trong bảng
+        List<Pin> pins = boardPinRepository.findPinsByBoardId(boardId);
+
+        // Chuyển Entity sang DTO trả về cho Frontend
+        return pins.stream()
+                .map(this::mapToPinResponse)
+                .collect(Collectors.toList());
+    }
+
     // Hàm phụ để convert Entity sang DTO cho gọn code
     private BoardResponse mapToResponse(Board board) {
         return BoardResponse.builder()
@@ -132,5 +191,53 @@ public class BoardServiceImpl implements BoardService {
                 .isPrivate(board.isPrivate())
                 .createdAt(board.getCreatedAt())
                 .build();
+    }
+
+    // Hàm phụ chuyển đổi Entity Pin sang DTO PinResponse
+    private PinResponse mapToPinResponse(Pin pin) {
+        return PinResponse.builder()
+                .id(pin.getId())
+                .imageUrl(pin.getImageUrl())
+                .title(pin.getTitle())
+                .description(pin.getDescription())
+                .authorId(pin.getUser().getId())
+                .authorName(pin.getUser().getUsername())
+                .authorAvatar(pin.getUser().getAvatarUrl())
+                .build();
+    }
+
+    // Nếu người dùng chưa đăng nhập (GUEST), nó không ném lỗi mà chỉ trả về null.
+    private Long getCurrentUserIdSafely() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated() || authentication.getPrincipal().equals("anonymousUser")) {
+            return null; // Là Guest
+        }
+        String email = authentication.getName();
+        return userRepository.findByEmail(email)
+                .map(User::getId)
+                .orElse(null);
+    }
+
+    // Hàm dùng chung để kiểm tra xem User có quyền thêm/xóa ảnh trong Bảng không
+    private void validateBoardEditAccess(Board board, User currentUser) {
+        // 1. Nếu là Chủ bảng -> Luôn luôn có quyền
+        if (board.getUser().getId().equals(currentUser.getId())) {
+            return;
+        }
+
+        // 2. Nếu không phải chủ bảng, kiểm tra xem có phải Cộng tác viên không
+        BoardCollaborator collab = boardCollaboratorRepository
+                .findByBoardIdAndUserId(board.getId(), currentUser.getId())
+                .orElseThrow(() -> new RuntimeException("Bạn không có quyền chỉnh sửa bảng của người khác"));
+
+        // 3. Kiểm tra trạng thái tham gia
+        if (collab.getStatus() != CollaboratorStatus.ACCEPTED) {
+            throw new RuntimeException("Bạn chưa chính thức chấp nhận lời mời tham gia bảng này");
+        }
+
+        // 4. Kiểm tra quyền hạn (Role)
+        if (collab.getRole() != CollaboratorRole.EDITOR) {
+            throw new RuntimeException("Bạn chỉ có quyền xem (VIEWER), không được phép thêm hoặc xóa ảnh khỏi bảng này");
+        }
     }
 }

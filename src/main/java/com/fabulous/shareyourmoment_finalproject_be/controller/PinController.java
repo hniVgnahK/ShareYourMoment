@@ -2,6 +2,7 @@ package com.fabulous.shareyourmoment_finalproject_be.controller;
 
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.EditPinRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.PinRequest;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.PinResponse;
 import com.fabulous.shareyourmoment_finalproject_be.service.PinService;
 import jakarta.validation.Valid;
@@ -24,8 +25,10 @@ public class PinController {
     }
 
     @GetMapping
-    public ResponseEntity<List<PinResponse>> getAllPins() {
-        return ResponseEntity.ok(pinService.getAllPins());
+    public ResponseEntity<PageResponse<PinResponse>> getAllPins(
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return ResponseEntity.ok(pinService.getAllPins(page, size));
     }
 
     @GetMapping("/{id}/recommendations")
@@ -44,5 +47,16 @@ public class PinController {
     public ResponseEntity<String> deletePin(@PathVariable("id") Long id) {
         pinService.deletePin(id);
         return ResponseEntity.ok("Đã xóa ảnh thành công khỏi hệ thống");
+    }
+
+    // Lấy danh sách ảnh trên trang Profile của một người
+    @GetMapping("/user/{userId}")
+    public ResponseEntity<PageResponse<PinResponse>> getUserProfilePins(
+            @PathVariable("userId") Long userId,
+            @RequestParam(value = "tab", defaultValue = "all") String tab,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+
+        return ResponseEntity.ok(pinService.getUserProfilePins(userId, tab, page, size));
     }
 }

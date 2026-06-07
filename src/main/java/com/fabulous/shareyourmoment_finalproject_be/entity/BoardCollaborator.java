@@ -1,5 +1,7 @@
 package com.fabulous.shareyourmoment_finalproject_be.entity;
 
+import com.fabulous.shareyourmoment_finalproject_be.entity.enums.CollaboratorRole;
+import com.fabulous.shareyourmoment_finalproject_be.entity.enums.CollaboratorStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -24,9 +26,11 @@ public class BoardCollaborator extends BaseEntity {
     @JoinColumn(name = "user_id")
     private User user;
 
+    @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
-    private String role;
+    private CollaboratorRole role;
 
+    @Enumerated(EnumType.STRING)
     @Column(length = 20, nullable = false)
-    private String status;
+    private CollaboratorStatus status;
 }

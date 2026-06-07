@@ -1,11 +1,13 @@
 package com.fabulous.shareyourmoment_finalproject_be.entity;
 
+import com.fabulous.shareyourmoment_finalproject_be.entity.enums.Gender;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -43,6 +45,19 @@ public class User extends BaseEntity implements UserDetails {
     @Column(name = "locked_until")
     private LocalDateTime lockedUntil;
 
+    @Column(length = 500)
+    private String bio;
+
+    @Column(name = "phone_number", length = 15)
+    private String phoneNumber;
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private Gender gender;
+
     // Map Role của DB thành Quyền của Spring Security
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities(){
@@ -55,10 +70,10 @@ public class User extends BaseEntity implements UserDetails {
         return this.email;
     }
 
-    // Các cấu hình khóa tài khoản cực kỳ thực tế!
+    // Các cấu hình khóa tài khoản
     @Override
     public boolean isAccountNonLocked() {
-        return !this.status.equals("BANNED");
+        return !this.status.equals("BANNED") && !this.status.equals("DELETED");
     }
 
     @Override
@@ -74,5 +89,9 @@ public class User extends BaseEntity implements UserDetails {
     @Override
     public boolean isCredentialsNonExpired() {
         return true;
+    }
+
+    public String getActualUsername() {
+        return this.username;
     }
 }

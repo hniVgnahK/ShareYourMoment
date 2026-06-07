@@ -40,6 +40,12 @@ public class SecurityConfig {
                         // Hiện bình luận cho guest
                         .requestMatchers(HttpMethod.GET, "/api/comments/pin/{pinId}").permitAll()
 
+                        // Cho phép guess tìm kiếm
+                        .requestMatchers(HttpMethod.GET, "/api/search/**").permitAll()
+
+                        // Cho phép guess xem profile ngời dùng khác (chỉ được xem)
+                        .requestMatchers(HttpMethod.GET, "/api/pins/user/{userId}").permitAll()
+
                         // Các request còn lại bắt buộc phải có Token
                         .anyRequest().authenticated()
                 )
