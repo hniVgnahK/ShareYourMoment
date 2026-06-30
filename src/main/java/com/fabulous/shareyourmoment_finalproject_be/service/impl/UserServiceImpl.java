@@ -5,6 +5,8 @@ import com.fabulous.shareyourmoment_finalproject_be.dto.request.UpdateProfileReq
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.UserProfileResponse;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.UserSearchResponse;
 import com.fabulous.shareyourmoment_finalproject_be.entity.User;
+import com.fabulous.shareyourmoment_finalproject_be.repository.PinRepository;
+import com.fabulous.shareyourmoment_finalproject_be.repository.UserFollowRepository;
 import com.fabulous.shareyourmoment_finalproject_be.repository.UserRepository;
 import com.fabulous.shareyourmoment_finalproject_be.service.UserService;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,8 @@ import java.util.stream.Collectors;
 public class UserServiceImpl implements UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final UserFollowRepository userFollowRepository;
+    private final PinRepository pinRepository;
 
     private User getCurrentUser() {
         String email = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getName();
@@ -29,7 +33,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public List<UserSearchResponse> searchUsers(String keyword) {
-        List<User> users = userRepository.findByUsernameContainingIgnoreCase(keyword);
+        List<User> users = userRepository.findByUsernameContainingIgnoreCaseAndStatusNot(keyword, "DELETED");
 
         return users.stream().map(user -> UserSearchResponse.builder()
                 .id(user.getId())
@@ -41,7 +45,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserProfileResponse getMyProfile() {
         User currentUser = getCurrentUser();
-        return mapToResponse(currentUser);
+        return mapToUserProfileResponse(currentUser);
     }
 
     @Override
@@ -60,6 +64,7 @@ public class UserServiceImpl implements UserService {
 
         // Cập nhật các trường còn lại
         currentUser.setAvatarUrl(request.getAvatarUrl());
+        currentUser.setCoverUrl(request.getCoverUrl());
         currentUser.setBio(request.getBio());
         currentUser.setPhoneNumber(request.getPhoneNumber());
         currentUser.setDateOfBirth(request.getDateOfBirth());
@@ -125,17 +130,62 @@ public class UserServiceImpl implements UserService {
         // Frontend tự động xóa JWT Token trong localStorage và đá về trang Đăng nhập.
     }
 
+    @Override
+    public UserProfileResponse getUserProfileById(Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng này"));
+        return mapToUserProfileResponse(user);
+    }
+
+    @Override
+    public List<UserSearchResponse> getSuggestedCreators() {
+        return userRepository.findSuggestedCreators().stream()
+                .map(u -> UserSearchResponse.builder()
+                        .id(u.getId())
+                        .username(u.getActualUsername() != null ? u.getActualUsername() : u.getUsername())
+                        .avatarUrl(u.getAvatarUrl())
+                        .build())
+                .collect(Collectors.toList());
+    }
+
     private UserProfileResponse mapToResponse(User user) {
         return UserProfileResponse.builder()
                 .id(user.getId())
                 .username(user.getActualUsername())
                 .email(user.getEmail())
                 .avatarUrl(user.getAvatarUrl())
+                .coverUrl(user.getCoverUrl())
                 .bio(user.getBio())
                 .phoneNumber(user.getPhoneNumber())
                 .dateOfBirth(user.getDateOfBirth())
                 .gender(user.getGender() != null ? user.getGender().name() : null)
                 .role(user.getRole())
+                .build();
+    }
+
+    private UserProfileResponse mapToUserProfileResponse(User user) {
+        long followers = userFollowRepository.countByFollowingId(user.getId());
+        long following = userFollowRepository.countByFollowerId(user.getId());
+        long posts = pinRepository.countByUserIdAndIsDeletedFalse(user.getId());
+
+        // Xác định xem đây có phải tài khoản có mật khẩu thực sự hay không.
+        boolean validPassword = user.getPassword() != null && !user.getPassword().isEmpty();
+
+        return UserProfileResponse.builder()
+                .id(user.getId())
+                .username(user.getActualUsername())
+                .email(user.getEmail())
+                .avatarUrl(user.getAvatarUrl())
+                .coverUrl(user.getCoverUrl())
+                .bio(user.getBio())
+                .phoneNumber(user.getPhoneNumber())
+                .dateOfBirth(user.getDateOfBirth())
+                .gender(user.getGender() != null ? user.getGender().name() : null)
+                .role(user.getRole())
+                .followerCount(followers)
+                .followingCount(following)
+                .postCount(posts)
+                .hasPassword(validPassword)
                 .build();
     }
 }

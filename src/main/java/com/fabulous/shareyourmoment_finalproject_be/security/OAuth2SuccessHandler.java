@@ -33,7 +33,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
         // CHUYỂN HƯỚNG VỀ FRONTEND (REACTJS)
         // Note: Thay đổi URL này thành đường dẫn thật của trang ReactJS sau này
-        String frontendRedirectUrl = "http://localhost:3000/oauth2/redirect?token=" + token;
+        String frontendRedirectUrl = "http://localhost:5173/oauth2/redirect?token=" + token;
 
         // Ra lệnh cho trình duyệt bay về trang ReactJS
         getRedirectStrategy().sendRedirect(request, response, frontendRedirectUrl);

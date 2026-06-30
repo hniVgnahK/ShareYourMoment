@@ -4,6 +4,7 @@ import com.fabulous.shareyourmoment_finalproject_be.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,6 +15,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
     boolean existsByUsername(String username);
     boolean existsByEmail(String email);
-    List<User> findByUsernameContainingIgnoreCase(String keyword);
-    Page<User> findByUsernameContainingIgnoreCase(String keyword, Pageable pageable);
+    List<User> findByUsernameContainingIgnoreCaseAndStatusNot(String keyword, String status);
+    Page<User> findByUsernameContainingIgnoreCaseAndStatusNot(String keyword, String status, Pageable pageable);
+    long countByStatus(String status);
+    long countByStatusAndCreatedAtAfter(String status, java.time.LocalDateTime date);
+    @Query(value = "SELECT * FROM users WHERE status != 'DELETED' ORDER BY RAND() LIMIT 5", nativeQuery = true)
+    List<User> findSuggestedCreators();
+    // Đếm số lượng user có thời hạn khóa lớn hơn thời gian hiện tại
+    long countByLockedUntilAfter(java.time.LocalDateTime date);
+    // Dành cho Admin tìm kiếm theo cả Tên hoặc Email
+    Page<User> findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCase(String username, String email, Pageable pageable);
 }

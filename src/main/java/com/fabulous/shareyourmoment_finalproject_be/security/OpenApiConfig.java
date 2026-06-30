@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.info.Contact;
 import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.annotations.servers.Server;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
@@ -18,7 +19,12 @@ import org.springframework.context.annotation.Configuration;
                 contact = @Contact(name = "Fabulous Dev", email = "dev@gmail.com")
         ),
         // Áp dụng bảo mật cục bộ cho tất cả API (trừ những cái permitAll)
-        security = {@SecurityRequirement(name = "bearerAuth")}
+        security = {@SecurityRequirement(name = "bearerAuth")},
+        // Ép Swagger sử dụng đường dẫn tương đối (Relative Path).
+        // Khi dùng "/", Swagger đang mở ở cổng nào (Gateway 8080) thì nó sẽ tự động nối URL gọi API vào cổng đó.
+        servers = {
+                @Server(url = "/", description = "Default Server URL")
+        }
 )
 @SecurityScheme(
         name = "bearerAuth",

@@ -13,4 +13,6 @@ public interface UserService {
     UserProfileResponse updateProfile(UpdateProfileRequest request);
     void changePassword(ChangePasswordRequest request);
     void deleteMyAccount();
+    UserProfileResponse getUserProfileById(Long id);
+    List<UserSearchResponse> getSuggestedCreators();
 }

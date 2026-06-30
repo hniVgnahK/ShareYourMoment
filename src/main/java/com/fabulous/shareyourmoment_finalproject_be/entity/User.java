@@ -36,11 +36,22 @@ public class User extends BaseEntity implements UserDetails {
     @Column(name = "avatar_url")
     private String avatarUrl;
 
+    @Column(name = "cover_url")
+    private String coverUrl;
+
     @Column(nullable = false, length = 20)
     private String role;
 
     @Column(nullable = false, length = 20)
     private String status;
+
+    @Column(name = "ban_reason", length = 500)
+    private String banReason;
+
+    // Lưu vết Admin nào đã thực hiện khóa tài khoản này
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "banned_by_id")
+    private User bannedBy;
 
     @Column(name = "locked_until")
     private LocalDateTime lockedUntil;
@@ -58,6 +69,12 @@ public class User extends BaseEntity implements UserDetails {
     @Column(length = 10)
     private Gender gender;
 
+    @Column(name = "reset_otp", length = 6)
+    private String resetOtp;
+
+    @Column(name = "reset_otp_expiry")
+    private LocalDateTime resetOtpExpiry;
+
     // Map Role của DB thành Quyền của Spring Security
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities(){
@@ -73,7 +90,16 @@ public class User extends BaseEntity implements UserDetails {
     // Các cấu hình khóa tài khoản
     @Override
     public boolean isAccountNonLocked() {
-        return !this.status.equals("BANNED") && !this.status.equals("DELETED");
+        if (this.status.equals("BANNED") || this.status.equals("DELETED")) {
+            return false;
+        }
+
+        // -> Tài khoản đang trong thời gian chịu phạt (Bị khóa)
+        if (this.lockedUntil != null && this.lockedUntil.isAfter(java.time.LocalDateTime.now())) {
+            return false;
+        }
+
+        return true;
     }
 
     @Override

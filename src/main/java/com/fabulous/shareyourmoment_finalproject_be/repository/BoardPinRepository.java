@@ -23,4 +23,11 @@ public interface BoardPinRepository extends JpaRepository<BoardPin, BoardPinId> 
             "AND bp.pin.isDeleted = false " +
             "ORDER BY bp.saveAt DESC")
     List<Pin> findPinsByBoardId(@Param("boardId") Long boardId);
+
+    @Query("SELECT bp.board.id FROM BoardPin bp WHERE bp.pin.id = :pinId AND bp.board.user.id = :userId")
+    List<Long> findBoardIdsByPinAndUser(@Param("pinId") Long pinId, @Param("userId") Long userId);
+
+    // Lấy thời gian bức ảnh cuối cùng được thêm vào Bảng
+    @Query("SELECT MAX(bp.saveAt) FROM BoardPin bp WHERE bp.board.id = :boardId")
+    java.time.LocalDateTime findLastSavedTimeByBoardId(@Param("boardId") Long boardId);
 }

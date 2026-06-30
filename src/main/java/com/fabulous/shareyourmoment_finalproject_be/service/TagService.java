@@ -4,4 +4,5 @@ import java.util.List;
 
 public interface TagService {
     List<String> suggestTags(String keyword);
+    List<String> getTrendingTags();
 }

@@ -32,19 +32,38 @@ public class SecurityConfig {
                         // Cho phép xem tài liệu API công khai
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
-                        .requestMatchers(HttpMethod.GET, "/api/pins").permitAll()
+                        // Hiện feed cơ bản và cho phép xem chi tiết ảnh cho tất cả mọi người
+                        .requestMatchers(HttpMethod.GET, "/api/pins", "/api/pins/{id}").permitAll()
 
                         // Hiện dề xuất cho guest
                         .requestMatchers(HttpMethod.GET, "/api/pins/{id}/recommendations").permitAll()
 
+                        // Cho phép gues xem profile người khác
+                        .requestMatchers(HttpMethod.GET, "/api/users/{id}").permitAll()
+
                         // Hiện bình luận cho guest
                         .requestMatchers(HttpMethod.GET, "/api/comments/pin/{pinId}").permitAll()
+
+                        // Hiện vote cho guess
+                        .requestMatchers(HttpMethod.GET, "/api/votes/pin/{pinId}").permitAll()
 
                         // Cho phép guess tìm kiếm
                         .requestMatchers(HttpMethod.GET, "/api/search/**").permitAll()
 
                         // Cho phép guess xem profile ngời dùng khác (chỉ được xem)
                         .requestMatchers(HttpMethod.GET, "/api/pins/user/{userId}").permitAll()
+
+                        // Chỉ mod và admin mới được truy cập report list
+                        .requestMatchers("/api/reports/pending", "/api/reports/{id}/resolve").hasAnyRole("MOD", "ADMIN")
+
+                        // Chỉ admin được truy cập
+                        .requestMatchers("/api/admin/**").hasAnyRole("ADMIN")
+
+                        // Mở cổng kết nối cho web socket (Handshake ban đầu)
+                        .requestMatchers("/ws/**").permitAll()
+
+                        // Mở cổng cho api track lượng truy cập
+                        .requestMatchers("/api/tracking/**").permitAll()
 
                         // Các request còn lại bắt buộc phải có Token
                         .anyRequest().authenticated()

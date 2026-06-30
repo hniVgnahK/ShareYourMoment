@@ -20,6 +20,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -118,6 +120,17 @@ public class PinServiceImpl implements PinService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public PinResponse getPinById(Long id) {
+        // Tìm ảnh theo ID và đảm bảo ảnh chưa bị xóa mềm
+        Pin pin = pinRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy bài viết hoặc bài viết đã bị xóa"));
+
+        // Dùng hàm mapToResponse có sẵn để chuyển Entity sang DTO
+        return mapToResponse(pin);
+    }
+
+    @Override
     public List<PinResponse> getRecommendedPins(Long pinId) {
         // Kiểm tra xem ảnh gốc có tồn tại không
         pinRepository.findById(pinId)
@@ -211,6 +224,64 @@ public class PinServiceImpl implements PinService {
                 .build();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<PinResponse> getHomeFeed(int page, int size) {
+        User currentUser = getCurrentUser(); //
+
+        // Tính toán Tỷ lệ (60% Following, 40% Global)
+        int followingSize = (int) Math.ceil(size * 0.6);
+        int globalSize = size - followingSize;
+
+        // Kéo dữ liệu từ 2 luồng riêng biệt
+        Pageable followingPageable = PageRequest.of(page, followingSize); //
+        Page<Pin> followingPins = pinRepository.findPinsFromFollowing(currentUser.getId(), followingPageable);
+
+        Pageable globalPageable = PageRequest.of(page, globalSize);
+        Page<Pin> globalPins = pinRepository.findGlobalPinsForFeed(currentUser.getId(), globalPageable);
+
+        // Gom chung và xáo trộn (Shuffle) để bảng tin sinh động
+        List<Pin> feedPins = new ArrayList<>();
+        feedPins.addAll(followingPins.getContent());
+        feedPins.addAll(globalPins.getContent());
+        Collections.shuffle(feedPins); // Xáo trộn ngẫu nhiên thứ tự bài viết
+
+        // Chuyển sang DTO
+        List<PinResponse> content = feedPins.stream()
+                .map(this::mapToResponse) // Dùng lại hàm map đã có sẵn
+                .collect(Collectors.toList());
+
+        // Tính toán phân trang tổng hợp
+        long totalElements = followingPins.getTotalElements() + globalPins.getTotalElements();
+        boolean isLast = followingPins.isLast() && globalPins.isLast();
+        int totalPages = Math.max(followingPins.getTotalPages(), globalPins.getTotalPages());
+
+        return PageResponse.<PinResponse>builder() //
+                .content(content)
+                .pageNumber(page)
+                .pageSize(size)
+                .totalElements(totalElements)
+                .totalPages(totalPages)
+                .isLast(isLast)
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<PinResponse> getUnorganizedPins(Long userId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Pin> pinPage = pinRepository.findUnorganizedPinsByUserId(userId, pageable);
+
+        List<PinResponse> content = pinPage.getContent().stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+
+        return PageResponse.<PinResponse>builder()
+                .content(content).pageNumber(pinPage.getNumber())
+                .pageSize(pinPage.getSize()).totalElements(pinPage.getTotalElements())
+                .totalPages(pinPage.getTotalPages()).isLast(pinPage.isLast()).build();
+    }
+
     // Hàm chuyển đổi Entity -> DTO
     private PinResponse mapToResponse(Pin pin) {
         return PinResponse.builder()
@@ -219,7 +290,7 @@ public class PinServiceImpl implements PinService {
                 .title(pin.getTitle())
                 .description(pin.getDescription())
                 .authorId(pin.getUser().getId())
-                .authorName(pin.getUser().getUsername())
+                .authorName(pin.getUser().getActualUsername())
                 .authorAvatar(pin.getUser().getAvatarUrl())
                 .build();
     }

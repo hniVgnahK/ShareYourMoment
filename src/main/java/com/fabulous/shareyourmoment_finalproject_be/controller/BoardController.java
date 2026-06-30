@@ -74,4 +74,22 @@ public class BoardController {
     public ResponseEntity<List<PinResponse>> getPinsByBoardId(@PathVariable("id") Long id) {
         return ResponseEntity.ok(boardService.getPinsByBoardId(id));
     }
+
+    @GetMapping("/saved-status/{pinId}")
+    public ResponseEntity<List<Long>> getSavedBoardIdsForPin(@PathVariable("pinId") Long pinId) {
+        return ResponseEntity.ok(boardService.getSavedBoardIdsForPin(pinId));
+    }
+
+    // tạo bù hồ sơ
+    @PostMapping("/migration/add-default-boards")
+    public ResponseEntity<String> backfillDefaultBoards() {
+        boardService.backfillDefaultBoardsForOldUsers();
+        return ResponseEntity.ok("Tiến trình quét và tạo bù bảng 'Hồ sơ' đã chạy thành công!");
+    }
+
+    @PostMapping("/bulk-save")
+    public ResponseEntity<String> savePinsInBulk(@RequestBody com.fabulous.shareyourmoment_finalproject_be.dto.request.BulkSaveRequest request) {
+        boardService.savePinsInBulk(request);
+        return ResponseEntity.ok("Đã lưu hàng loạt ảnh vào bảng thành công!");
+    }
 }

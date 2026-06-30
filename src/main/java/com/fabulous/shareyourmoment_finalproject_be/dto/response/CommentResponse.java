@@ -17,4 +17,7 @@ public class CommentResponse {
     private LocalDateTime createdAt;
     private List<CommentResponse> replies;
     private boolean isDeleted;
+    private long totalUpVotes;
+    private long totalDownVotes;
+    private String currentUserVoteType;
 }

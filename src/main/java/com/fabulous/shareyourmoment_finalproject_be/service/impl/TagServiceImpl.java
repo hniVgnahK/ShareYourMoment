@@ -34,4 +34,10 @@ public class TagServiceImpl implements TagService {
                 .map(Tag::getName) // Chỉ lấy tên của Tag trả về cho Frontend
                 .collect(Collectors.toList());
     }
+
+    @Override
+    public List<String> getTrendingTags() {
+        // Lấy top 5 tag được dùng nhiều nhất
+        return tagRepository.findTrendingTags(PageRequest.of(0, 5));
+    }
 }

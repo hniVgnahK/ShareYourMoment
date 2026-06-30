@@ -1,6 +1,8 @@
 package com.fabulous.shareyourmoment_finalproject_be.security;
 
+import com.fabulous.shareyourmoment_finalproject_be.entity.Board;
 import com.fabulous.shareyourmoment_finalproject_be.entity.User;
+import com.fabulous.shareyourmoment_finalproject_be.repository.BoardRepository;
 import com.fabulous.shareyourmoment_finalproject_be.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
@@ -15,6 +17,7 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class CustomOAuth2UserService extends DefaultOAuth2UserService {
     private final UserRepository userRepository;
+    private final BoardRepository boardRepository;
 
     @Override
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
@@ -39,7 +42,18 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
                     .role("USER")
                     .status("ACTIVE")
                     .build();
-            userRepository.save(newUser);
+
+            // Lưu User và nhận lại đối tượng đã có ID
+            User savedUser = userRepository.save(newUser);
+
+            // Tự động tạo bảng "Hồ sơ" mặc định cho tài khoản Google mới
+            Board defaultBoard = Board.builder()
+                    .name("Hồ sơ")
+                    .description("Bảng lưu trữ mặc định")
+                    .isPrivate(false)
+                    .user(savedUser)
+                    .build();
+            boardRepository.save(defaultBoard);
         } else {
             // NẾU ĐÃ CÓ (Tuỳ chọn): Cập nhật avatar mới nhất từ Google
             User existingUser = userOptional.get();

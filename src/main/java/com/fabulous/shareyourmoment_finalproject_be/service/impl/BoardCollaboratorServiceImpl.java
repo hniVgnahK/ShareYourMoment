@@ -2,6 +2,7 @@ package com.fabulous.shareyourmoment_finalproject_be.service.impl;
 
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.InviteCollaboratorRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.UpdateRoleRequest;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.CollaboratorResponse;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.PendingInviteResponse;
 import com.fabulous.shareyourmoment_finalproject_be.entity.Board;
 import com.fabulous.shareyourmoment_finalproject_be.entity.BoardCollaborator;
@@ -138,7 +139,7 @@ public class BoardCollaboratorServiceImpl implements BoardCollaboratorService {
                 .id(id)
                 .board(board)
                 .user(currentUser)
-                .role(CollaboratorRole.EDITOR)
+                .role(CollaboratorRole.VIEWER)
                 .status(CollaboratorStatus.ACCEPTED)
                 .build();
 
@@ -185,5 +186,19 @@ public class BoardCollaboratorServiceImpl implements BoardCollaboratorService {
         }
 
         boardCollaboratorRepository.delete(collab);
+    }
+
+    @Override
+    public List<CollaboratorResponse> getBoardCollaborators(Long boardId) {
+        List<BoardCollaborator> collabs = boardCollaboratorRepository
+                .findByBoardIdAndStatus(boardId, CollaboratorStatus.ACCEPTED);
+
+        return collabs.stream().map(c -> CollaboratorResponse.builder()
+                .userId(c.getUser().getId())
+                .username(c.getUser().getActualUsername())
+                .avatarUrl(c.getUser().getAvatarUrl())
+                .role(c.getRole().name())
+                .build()
+        ).collect(java.util.stream.Collectors.toList());
     }
 }

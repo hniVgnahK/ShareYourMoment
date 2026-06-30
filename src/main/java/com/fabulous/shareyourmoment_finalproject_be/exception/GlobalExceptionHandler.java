@@ -3,11 +3,14 @@ package com.fabulous.shareyourmoment_finalproject_be.exception;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.ErrorResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -48,5 +51,16 @@ public class GlobalExceptionHandler {
                 .build();
 
         return new ResponseEntity<>(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    @ExceptionHandler(LockedException.class)
+    public ResponseEntity<Map<String, Object>> handleLockedException(LockedException ex){
+        Map<String, Object> response = new HashMap<>();
+        response.put("status", 403);
+        response.put("error", "Forbidden");
+        response.put("message", "Tài khoản của bạn đang bị tạm khóa do vi phạm tiêu chuẩn cộng đồng. Vui lòng quay lại sau.");
+        response.put("timestamp", LocalDateTime.now());
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
     }
 }

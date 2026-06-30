@@ -47,4 +47,15 @@ public class UserController {
         userService.deleteMyAccount();
         return ResponseEntity.ok("Tài khoản của bạn đã được xóa thành công.");
     }
+
+    // Lấy thông tin cá nhân của MỘT NGƯỜI BẤT KỲ (Khác với /me)
+    @GetMapping("/{id}")
+    public ResponseEntity<UserProfileResponse> getUserProfile(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(userService.getUserProfileById(id));
+    }
+
+    @GetMapping("/suggested")
+    public ResponseEntity<List<UserSearchResponse>> getSuggestedCreators() {
+        return ResponseEntity.ok(userService.getSuggestedCreators());
+    }
 }

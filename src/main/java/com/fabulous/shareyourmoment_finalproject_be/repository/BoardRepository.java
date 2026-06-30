@@ -29,4 +29,15 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
             "     OR EXISTS (SELECT 1 FROM BoardCollaborator bc WHERE bc.board = b AND bc.user.id = :currentUserId AND bc.status = 'ACCEPTED'))")
     List<Board> findVisibleBoardsByUserId(@Param("targetUserId") Long targetUserId, @Param("currentUserId") Long currentUserId);
     Optional<Board> findByInviteToken(String inviteToken);
+
+    // Tạo hồ sơ cho acc chưa có
+    boolean existsByUserAndName(User user, String name);
+
+    // =========================================================================
+    // MỚI: Lấy TẤT CẢ bảng (Bao gồm Bảng tự tạo + Bảng được mời làm Cộng tác viên)
+    // =========================================================================
+    @Query("SELECT DISTINCT b FROM Board b " +
+            "WHERE b.user.id = :userId " +
+            "   OR EXISTS (SELECT 1 FROM BoardCollaborator bc WHERE bc.board = b AND bc.user.id = :userId AND bc.status = 'ACCEPTED')")
+    List<Board> findAllMyBoardsAndCollaborations(@Param("userId") Long userId);
 }

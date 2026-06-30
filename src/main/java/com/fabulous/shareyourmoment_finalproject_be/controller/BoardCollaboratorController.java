@@ -2,6 +2,7 @@ package com.fabulous.shareyourmoment_finalproject_be.controller;
 
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.InviteCollaboratorRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.UpdateRoleRequest;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.CollaboratorResponse;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.PendingInviteResponse;
 import com.fabulous.shareyourmoment_finalproject_be.service.BoardCollaboratorService;
 import jakarta.validation.Valid;
@@ -60,5 +61,10 @@ public class BoardCollaboratorController {
     ){
         boardCollaboratorService.removeCollaborator(boardId, userId);
         return ResponseEntity.ok("Đã xóa người dùng khỏi bảng!");
+    }
+
+    @GetMapping("/board/{boardId}")
+    public ResponseEntity<List<CollaboratorResponse>> getBoardCollaborators(@PathVariable("boardId") Long boardId) {
+        return ResponseEntity.ok(boardCollaboratorService.getBoardCollaborators(boardId));
     }
 }

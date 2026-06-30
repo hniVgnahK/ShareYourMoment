@@ -12,9 +12,15 @@ public class UserProfileResponse {
     private String username;
     private String email;
     private String avatarUrl;
+    private String coverUrl;
     private String bio;
     private String phoneNumber;
     private LocalDate dateOfBirth;
     private String gender;
     private String role;
+    private long followerCount;
+    private long followingCount;
+    private long postCount;
+    // Cờ xác định tài khoản có mật khẩu hợp lệ (Tài khoản tạo tay) hay không
+    private boolean hasPassword;
 }

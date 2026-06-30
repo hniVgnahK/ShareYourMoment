@@ -1,5 +1,6 @@
 package com.fabulous.shareyourmoment_finalproject_be.security;
 
+import com.fabulous.shareyourmoment_finalproject_be.entity.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
@@ -29,7 +30,14 @@ public class JwtService {
 
     // Tạo Token mới cho User
     public String generateToken(UserDetails userDetails) {
-        return generateToken(new HashMap<>(), userDetails);
+        Map<String, Object> extraClaims = new HashMap<>();
+        if (userDetails instanceof User) {
+            User user = (User) userDetails;
+            extraClaims.put("id", user.getId());
+            extraClaims.put("role", user.getRole());
+            extraClaims.put("avatarUrl", user.getAvatarUrl());
+        }
+        return generateToken(extraClaims, userDetails);
     }
 
     public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {
@@ -52,7 +60,7 @@ public class JwtService {
         return extractExpiration(token).before(new Date());
     }
 
-    private Date extractExpiration(String token) {
+    public Date extractExpiration(String token) {
         return extractClaim(token, Claims::getExpiration);
     }
 

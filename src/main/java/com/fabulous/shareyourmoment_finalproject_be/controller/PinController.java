@@ -31,6 +31,11 @@ public class PinController {
         return ResponseEntity.ok(pinService.getAllPins(page, size));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<PinResponse> getPinById(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(pinService.getPinById(id));
+    }
+
     @GetMapping("/{id}/recommendations")
     public ResponseEntity<List<PinResponse>> getRecommendations(@PathVariable("id") Long id) {
         return ResponseEntity.ok(pinService.getRecommendedPins(id));
@@ -58,5 +63,23 @@ public class PinController {
             @RequestParam(value = "size", defaultValue = "20") int size) {
 
         return ResponseEntity.ok(pinService.getUserProfilePins(userId, tab, page, size));
+    }
+
+    // API Bảng tin cá nhân hóa (Yêu cầu Token đăng nhập)
+    @GetMapping("/feed")
+    public ResponseEntity<PageResponse<PinResponse>> getHomeFeed(
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size) {
+
+        return ResponseEntity.ok(pinService.getHomeFeed(page, size));
+    }
+
+    // Lấy danh sách ý tưởng chưa sắp xếp
+    @GetMapping("/user/{userId}/unorganized")
+    public ResponseEntity<PageResponse<PinResponse>> getUnorganizedPins(
+            @PathVariable("userId") Long userId,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return ResponseEntity.ok(pinService.getUnorganizedPins(userId, page, size));
     }
 }

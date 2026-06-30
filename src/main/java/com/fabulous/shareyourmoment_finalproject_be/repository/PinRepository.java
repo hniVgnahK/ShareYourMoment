@@ -4,6 +4,7 @@ import com.fabulous.shareyourmoment_finalproject_be.entity.Pin;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -37,9 +38,11 @@ public interface PinRepository extends JpaRepository<Pin, Long> {
             "ORDER BY COUNT(pt.tag.id) DESC, SUM(pt.confidenceScore) DESC")
     List<Pin> findRecommendedPins(@Param("pinId") Long pinId, Pageable pageable);
 
-    @Query("SELECT p FROM Pin p WHERE p.isDeleted = false AND " +
+    @Query("SELECT DISTINCT p FROM Pin p LEFT JOIN PinTag pt ON p.id = pt.pin.id " +
+            "WHERE p.isDeleted = false AND " +
             "(LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
-            " LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+            " LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%')) OR " +
+            " LOWER(pt.tag.name) LIKE LOWER(CONCAT('%', :keyword, '%')))")
     Page<Pin> searchPinsGlobal(@Param("keyword") String keyword, Pageable pageable);
 
     // Lấy ảnh người dùng tạo
@@ -59,4 +62,31 @@ public interface PinRepository extends JpaRepository<Pin, Long> {
             "(SELECT 1 FROM BoardCollaborator bc WHERE bc.board = bp.board AND bc.user.id = :userId AND bc.status = 'ACCEPTED')))) " +
             "ORDER BY p.id DESC")
     Page<Pin> findAllProfilePins(@Param("userId") Long userId, Pageable pageable);
+
+    @Modifying
+    @Query("UPDATE Pin p SET p.isDeleted = true WHERE p.user.id = :userId")
+    void softDeleteAllByUserId(@Param("userId") Long userId);
+
+    long countByIsDeletedFalse();
+
+    // Lấy danh sách ảnh từ những người mà User đang theo dõi
+    @Query("SELECT p FROM Pin p WHERE p.isDeleted = false AND p.user.id IN " +
+            "(SELECT uf.following.id FROM UserFollow uf WHERE uf.follower.id = :userId) " +
+            "ORDER BY p.createdAt DESC")
+    Page<Pin> findPinsFromFollowing(@Param("userId") Long userId, Pageable pageable);
+
+    // Lấy danh sách ảnh Toàn cầu (Khám phá) nhưng LOẠI TRỪ ảnh của bản thân và người đã theo dõi
+    @Query("SELECT p FROM Pin p WHERE p.isDeleted = false AND p.user.id != :userId AND p.user.id NOT IN " +
+            "(SELECT uf.following.id FROM UserFollow uf WHERE uf.follower.id = :userId) " +
+            "ORDER BY p.createdAt DESC")
+    Page<Pin> findGlobalPinsForFeed(@Param("userId") Long userId, Pageable pageable);
+
+    // Đếm số bài đăng của một người dùng (không tính các bài đã bị xóa mềm)
+    long countByUserIdAndIsDeletedFalse(Long userId);
+
+    // Lấy các ảnh do user tạo nhưng CHƯA ĐƯỢC LƯU vào bất kỳ bảng nào của user đó
+    @Query("SELECT p FROM Pin p WHERE p.user.id = :userId AND p.isDeleted = false AND NOT EXISTS " +
+            "(SELECT 1 FROM BoardPin bp WHERE bp.pin = p AND bp.board.user.id = :userId) " +
+            "ORDER BY p.createdAt DESC")
+    Page<Pin> findUnorganizedPinsByUserId(@Param("userId") Long userId, Pageable pageable);
 }

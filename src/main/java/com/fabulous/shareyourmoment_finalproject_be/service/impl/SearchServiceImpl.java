@@ -34,7 +34,7 @@ public class SearchServiceImpl implements SearchService {
         // Ép Database chỉ lấy đúng 5 kết quả đầu tiên (Trang 0, Kích thước 5)
         Pageable topFive = PageRequest.of(0, 5);
 
-        Page<User> usersPage = userRepository.findByUsernameContainingIgnoreCase(keyword, topFive);
+        Page<User> usersPage = userRepository.findByUsernameContainingIgnoreCaseAndStatusNot(keyword, "DELETED", topFive);
         Page<Pin> pinsPage = pinRepository.searchPinsGlobal(keyword, topFive);
 
         return GlobalSearchResponse.builder()
@@ -67,7 +67,7 @@ public class SearchServiceImpl implements SearchService {
     @Override
     public PageResponse<UserSearchResponse> searchUsers(String keyword, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
-        Page<User> userPage = userRepository.findByUsernameContainingIgnoreCase(keyword, pageable);
+        Page<User> userPage = userRepository.findByUsernameContainingIgnoreCaseAndStatusNot(keyword, "DELETED", pageable);
 
         List<UserSearchResponse> content = userPage.getContent().stream()
                 .map(this::mapToUserResponse)

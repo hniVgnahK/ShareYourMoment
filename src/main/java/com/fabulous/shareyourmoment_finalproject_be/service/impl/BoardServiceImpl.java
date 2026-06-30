@@ -1,6 +1,7 @@
 package com.fabulous.shareyourmoment_finalproject_be.service.impl;
 
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.BoardRequest;
+import com.fabulous.shareyourmoment_finalproject_be.dto.request.BulkSaveRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.EditBoardRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.SavePinRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.BoardResponse;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -46,18 +48,16 @@ public class BoardServiceImpl implements BoardService {
                 .user(currentUser)
                 .build();
         Board savedBoard = boardRepository.save(board);
-        return mapToResponse(savedBoard);
+        return mapToResponse(savedBoard, currentUser.getId());
     }
 
     @Override
     public List<BoardResponse> getMyBoards() {
         User currentUser = getCurrentUser();
         // Tìm toàn bộ bảng thuộc về User này
-        List<Board> boards = boardRepository.findByUser(currentUser);
+        List<Board> boards = boardRepository.findAllMyBoardsAndCollaborations(currentUser.getId());
         // Chuyển danh sách Entity thành danh sách DTO
-        return boards.stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return boards.stream().map(board -> mapToResponse(board, currentUser.getId())).collect(Collectors.toList());
     }
 
     @Override
@@ -104,7 +104,7 @@ public class BoardServiceImpl implements BoardService {
         board.setPrivate(request.isPrivate());
 
         Board updatedBoard = boardRepository.save(board);
-        return mapToResponse(updatedBoard);
+        return mapToResponse(updatedBoard, currentUser.getId());
     }
 
     @Override
@@ -116,11 +116,13 @@ public class BoardServiceImpl implements BoardService {
                 .orElseThrow(() -> new RuntimeException("KHng tìm thấy bảng!"));
 
         if(!board.getUser().getId().equals(currentUser.getId())) {
-            throw new RuntimeException("Bạn không có quyền xóa của người khác!");
+            throw new RuntimeException("Bạn không có quyền xóa bảng của người khác!");
         }
 
         boardPinRepository.deleteAllByBoardId(board.getId());
         boardRepository.delete(board);
+        // Xóa toàn bộ cộng tác viên của bảng (Tránh lỗi FK bảng board_collaborators)
+        boardCollaboratorRepository.deleteAllByBoardId(board.getId());
     }
 
     @Override
@@ -130,7 +132,7 @@ public class BoardServiceImpl implements BoardService {
         Board board = boardRepository.findByIdWithAccessControl(boardId, currentUserId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy Bảng hoặc bạn không có quyền truy cập Bảng này"));
 
-        return mapToResponse(board);
+        return mapToResponse(board, currentUserId);
     }
 
     @Override
@@ -139,9 +141,7 @@ public class BoardServiceImpl implements BoardService {
 
         List<Board> boards = boardRepository.findVisibleBoardsByUserId(targetUserId, currentUserId);
 
-        return boards.stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
+        return boards.stream().map(board -> mapToResponse(board, currentUserId)).collect(Collectors.toList());
     }
 
     @Override
@@ -182,14 +182,65 @@ public class BoardServiceImpl implements BoardService {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    @Transactional
+    public void savePinsInBulk(BulkSaveRequest request) {
+        User currentUser = getCurrentUser();
+        Board board = boardRepository.findById(request.getBoardId())
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy bảng"));
+
+        validateBoardEditAccess(board, currentUser);
+
+        for (Long pinId : request.getPinIds()) {
+            Pin pin = pinRepository.findById(pinId).orElse(null);
+            // Chỉ lưu nếu ảnh tồn tại và chưa có trong bảng này
+            if (pin != null && !boardPinRepository.existsByBoardIdAndPinId(board.getId(), pin.getId())) {
+                BoardPinId boardPinId = new BoardPinId(board.getId(), pin.getId());
+                BoardPin boardPin = BoardPin.builder()
+                        .id(boardPinId).board(board).pin(pin)
+                        .saveAt(LocalDateTime.now()).build();
+                boardPinRepository.save(boardPin);
+            }
+        }
+    }
+
     // Hàm phụ để convert Entity sang DTO cho gọn code
-    private BoardResponse mapToResponse(Board board) {
+    private BoardResponse mapToResponse(Board board, Long currentUserId) {
+        // Lấy danh sách ảnh trong Bảng này, chỉ lấy tối đa 3 ảnh đầu tiên để làm bìa
+        List<String> covers = boardPinRepository.findPinsByBoardId(board.getId())
+                .stream()
+                .limit(3) // Lấy 3 ảnh
+                .map(Pin::getImageUrl) // Trích xuất đường link ảnh
+                .collect(Collectors.toList());
+
+        LocalDateTime lastSaved = boardPinRepository.findLastSavedTimeByBoardId(board.getId());
+
+        // Xác định quyền hạn của currentUserId đối với bảng này
+        String role = null;
+        if (currentUserId != null) {
+            if (board.getUser().getId().equals(currentUserId)) {
+                role = "OWNER";
+            } else {
+                Optional<BoardCollaborator> collab = boardCollaboratorRepository.findByBoardIdAndUserId(board.getId(), currentUserId);
+                if (collab.isPresent() && collab.get().getStatus() == CollaboratorStatus.ACCEPTED) {
+                    role = collab.get().getRole().name();
+                }
+            }
+        }
+
         return BoardResponse.builder()
                 .id(board.getId())
                 .name(board.getName())
                 .description(board.getDescription())
                 .isPrivate(board.isPrivate())
                 .createdAt(board.getCreatedAt())
+                .coverImages(covers)
+                // MỚI: Truy xuất thông tin từ User Entity
+                .authorName(board.getUser().getActualUsername() != null ? board.getUser().getActualUsername() : board.getUser().getUsername())
+                .authorAvatar(board.getUser().getAvatarUrl())
+                .lastSavedAt(lastSaved != null ? lastSaved : board.getCreatedAt())
+                .inviteToken(board.getInviteToken())
+                .currentUserRole(role) // MỚI
                 .build();
     }
 
@@ -239,5 +290,39 @@ public class BoardServiceImpl implements BoardService {
         if (collab.getRole() != CollaboratorRole.EDITOR) {
             throw new RuntimeException("Bạn chỉ có quyền xem (VIEWER), không được phép thêm hoặc xóa ảnh khỏi bảng này");
         }
+    }
+
+    @Override
+    public List<Long> getSavedBoardIdsForPin(Long pinId) {
+        User currentUser = getCurrentUser();
+        return boardPinRepository.findBoardIdsByPinAndUser(pinId, currentUser.getId());
+    }
+
+    // tạo bù hồ sơ
+    @Override
+    @Transactional
+    public void backfillDefaultBoardsForOldUsers() {
+        // 1. Lấy toàn bộ danh sách người dùng trong hệ thống
+        List<User> allUsers = userRepository.findAll();
+
+        int count = 0;
+        // 2. Duyệt qua từng người dùng
+        for (User user : allUsers) {
+            // 3. Kiểm tra xem người này đã có bảng tên "Hồ sơ" chưa
+            boolean hasDefaultBoard = boardRepository.existsByUserAndName(user, "Hồ sơ");
+
+            // 4. Nếu chưa có, tiến hành tạo mới
+            if (!hasDefaultBoard) {
+                Board defaultBoard = Board.builder()
+                        .name("Hồ sơ")
+                        .description("Bảng lưu trữ mặc định")
+                        .isPrivate(false)
+                        .user(user)
+                        .build();
+                boardRepository.save(defaultBoard);
+                count++;
+            }
+        }
+        System.out.println("Đã quét và bổ sung thành công bảng 'Hồ sơ' cho " + count + " tài khoản cũ.");
     }
 }

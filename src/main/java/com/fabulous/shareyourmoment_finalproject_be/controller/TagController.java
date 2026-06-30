@@ -21,4 +21,9 @@ public class TagController {
     public ResponseEntity<List<String>> suggestTags(@RequestParam("q") String keyword) {
         return ResponseEntity.ok(tagService.suggestTags(keyword));
     }
+
+    @GetMapping("/trending")
+    public ResponseEntity<List<String>> getTrendingTags() {
+        return ResponseEntity.ok(tagService.getTrendingTags());
+    }
 }
