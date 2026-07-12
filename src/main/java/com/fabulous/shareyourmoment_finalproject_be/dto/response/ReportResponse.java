@@ -26,4 +26,6 @@ public class ReportResponse {
     private LocalDateTime createdAt;
     // Bổ sung ID của bức ảnh (Dành riêng cho việc xem Comment)
     private Long referencePinId;
+    // Thêm thuộc tính này vào danh sách các biến
+    private String resolvedBy;
 }

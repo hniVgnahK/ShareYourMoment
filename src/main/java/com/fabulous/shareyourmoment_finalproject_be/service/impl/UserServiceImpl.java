@@ -69,6 +69,9 @@ public class UserServiceImpl implements UserService {
         currentUser.setPhoneNumber(request.getPhoneNumber());
         currentUser.setDateOfBirth(request.getDateOfBirth());
         currentUser.setGender(request.getGender());
+        currentUser.setPhonePublic(request.isPhonePublic());
+        currentUser.setDobPublic(request.isDobPublic());
+        currentUser.setGenderPublic(request.isGenderPublic());
 
         // Lưu vào Database
         User updatedUser = userRepository.save(currentUser);
@@ -139,7 +142,22 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public List<UserSearchResponse> getSuggestedCreators() {
-        return userRepository.findSuggestedCreators().stream()
+        Long currentUserId = -1L; // Mặc định cho Khách vãng lai (Guest)
+
+        // Kiểm tra xem request này có chứa thông tin đăng nhập không
+        org.springframework.security.core.Authentication authentication =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+
+        // Nếu đã đăng nhập hợp lệ (không phải anonymousUser) thì lấy ID thật
+        if (authentication != null && authentication.isAuthenticated() && !"anonymousUser".equals(authentication.getPrincipal())) {
+            String email = authentication.getName();
+            currentUserId = userRepository.findByEmail(email)
+                    .map(User::getId)
+                    .orElse(-1L);
+        }
+
+        // Truyền ID vào hàm Query để loại trừ chính mình
+        return userRepository.findSuggestedCreators(currentUserId).stream()
                 .map(u -> UserSearchResponse.builder()
                         .id(u.getId())
                         .username(u.getActualUsername() != null ? u.getActualUsername() : u.getUsername())
@@ -171,6 +189,16 @@ public class UserServiceImpl implements UserService {
         // Xác định xem đây có phải tài khoản có mật khẩu thực sự hay không.
         boolean validPassword = user.getPassword() != null && !user.getPassword().isEmpty();
 
+        // Lấy Email của người đang thực hiện request
+        String currentViewerEmail = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication().getName();
+        // Nếu người xem CHÍNH LÀ chủ tài khoản -> Trả full dữ liệu
+        boolean isOwner = user.getEmail().equals(currentViewerEmail);
+
+        // Nếu là khách xem VÀ cờ đang tắt (Private) -> Ép thành null
+        String displayPhone = (isOwner || user.isPhonePublic()) ? user.getPhoneNumber() : null;
+        java.time.LocalDate displayDob = (isOwner || user.isDobPublic()) ? user.getDateOfBirth() : null;
+        String displayGender = (isOwner || user.isGenderPublic()) ? (user.getGender() != null ? user.getGender().name() : null) : null;
+
         return UserProfileResponse.builder()
                 .id(user.getId())
                 .username(user.getActualUsername())
@@ -178,9 +206,14 @@ public class UserServiceImpl implements UserService {
                 .avatarUrl(user.getAvatarUrl())
                 .coverUrl(user.getCoverUrl())
                 .bio(user.getBio())
-                .phoneNumber(user.getPhoneNumber())
-                .dateOfBirth(user.getDateOfBirth())
-                .gender(user.getGender() != null ? user.getGender().name() : null)
+                // Gán dữ liệu đã qua bộ lọc
+                .phoneNumber(displayPhone)
+                .dateOfBirth(displayDob)
+                .gender(displayGender)
+                // Phản hồi cờ để UI hiện ổ khóa cho Chủ tài khoản
+                .isPhonePublic(user.isPhonePublic())
+                .isDobPublic(user.isDobPublic())
+                .isGenderPublic(user.isGenderPublic())
                 .role(user.getRole())
                 .followerCount(followers)
                 .followingCount(following)

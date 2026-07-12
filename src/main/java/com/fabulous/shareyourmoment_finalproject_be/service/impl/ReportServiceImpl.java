@@ -10,7 +10,9 @@ import com.fabulous.shareyourmoment_finalproject_be.entity.Pin;
 import com.fabulous.shareyourmoment_finalproject_be.entity.Report;
 import com.fabulous.shareyourmoment_finalproject_be.entity.User;
 import com.fabulous.shareyourmoment_finalproject_be.entity.enums.NotificationType;
+import com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportReason;
 import com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportStatus;
+import com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportTargetType;
 import com.fabulous.shareyourmoment_finalproject_be.repository.CommentRepository;
 import com.fabulous.shareyourmoment_finalproject_be.repository.PinRepository;
 import com.fabulous.shareyourmoment_finalproject_be.repository.ReportRepository;
@@ -221,6 +223,109 @@ public class ReportServiceImpl implements ReportService {
                 .build();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ReportResponse> getResolvedReports(int page, int size) {
+        // MỚI: Lấy thông tin Mod đang thực hiện request
+        User currentMod = getCurrentUser();
+
+        Pageable pageable = PageRequest.of(page, size);
+
+        // MỚI: Lọc lịch sử dựa trên ID của Mod
+        Page<Report> reportPage = reportRepository.findByStatusNotAndResolvedByIdOrderByUpdatedAtDesc(
+                ReportStatus.PENDING, currentMod.getId(), pageable);
+
+        List<ReportResponse> content = reportPage.getContent().stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+
+        return PageResponse.<ReportResponse>builder()
+                .content(content)
+                .pageNumber(reportPage.getNumber())
+                .pageSize(reportPage.getSize())
+                .totalElements(reportPage.getTotalElements())
+                .totalPages(reportPage.getTotalPages())
+                .isLast(reportPage.isLast())
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ReportResponse> getAllResolvedReports(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+
+        // Gọi hàm truy vấn lấy toàn bộ lịch sử không phân biệt người xử lý
+        Page<Report> reportPage = reportRepository.findByStatusNotOrderByUpdatedAtDesc(ReportStatus.PENDING, pageable);
+
+        List<ReportResponse> content = reportPage.getContent().stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+
+        return PageResponse.<ReportResponse>builder()
+                .content(content)
+                .pageNumber(reportPage.getNumber())
+                .pageSize(reportPage.getSize())
+                .totalElements(reportPage.getTotalElements())
+                .totalPages(reportPage.getTotalPages())
+                .isLast(reportPage.isLast())
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public void directPunish(ReportTargetType targetType, Long targetId, ReportReason reason, String modNote) {
+        User currentMod = getCurrentUser();
+
+        // 1. THỰC THI ÁN PHẠT NGAY LẬP TỨC
+        switch (targetType) {
+            case PIN:
+                Pin pin = pinRepository.findByIdAndIsDeletedFalse(targetId)
+                        .orElseThrow(() -> new RuntimeException("Ảnh không tồn tại hoặc đã bị xóa"));
+                pin.setDeleted(true);
+                pinRepository.save(pin);
+                notificationService.sendNotification(null, pin.getUser(), NotificationType.SYSTEM_WARNING, pin.getId());
+                break;
+            case COMMENT:
+                Comment comment = commentRepository.findByIdAndIsDeletedFalse(targetId)
+                        .orElseThrow(() -> new RuntimeException("Bình luận không tồn tại"));
+                comment.setDeleted(true);
+                commentRepository.save(comment);
+                notificationService.sendNotification(null, comment.getUser(), NotificationType.SYSTEM_WARNING, comment.getId());
+                break;
+            case USER:
+                User user = userRepository.findById(targetId)
+                        .orElseThrow(() -> new RuntimeException("User không tồn tại"));
+                user.setLockedUntil(LocalDateTime.now().plusDays(7));
+                userRepository.save(user);
+                notificationService.sendNotification(null, user, NotificationType.SYSTEM_WARNING, user.getId());
+                break;
+        }
+
+        // 2. GHI LẠI DẤU VẾT (AUDIT LOG) ĐỂ ADMIN KIỂM TRA
+        Report auditLog = Report.builder()
+                .reporter(currentMod) // Mod tự đóng vai trò người tố cáo
+                .targetType(targetType)
+                .targetId(targetId)
+                .reason(reason)
+                .description("Xử phạt trực tiếp (Proactive Moderation)")
+                .status(ReportStatus.RESOLVED)
+                .resolvedBy(currentMod)
+                .modNote(modNote)
+                .build();
+        reportRepository.save(auditLog);
+
+        // 3. AUTO-RESOLVE: Dọn dẹp luôn các báo cáo đang chờ nhắm vào đối tượng này (Nếu có)
+        java.util.List<Report> duplicateReports = reportRepository.findByTargetTypeAndTargetIdAndStatus(
+                targetType, targetId, ReportStatus.PENDING);
+        for (Report dup : duplicateReports) {
+            dup.setStatus(ReportStatus.RESOLVED);
+            dup.setResolvedBy(currentMod);
+            dup.setModNote("Đã được xử lý thông qua lệnh phạt trực tiếp");
+            notificationService.sendNotification(null, dup.getReporter(), NotificationType.REPORT_APPROVED, dup.getId());
+        }
+        reportRepository.saveAll(duplicateReports);
+    }
+
     private ReportResponse mapToResponse(Report report) {
         // MỚI: Tìm ID của bức ảnh liên quan nếu là Comment
         Long refPinId = null;
@@ -244,6 +349,7 @@ public class ReportServiceImpl implements ReportService {
                 .status(report.getStatus())
                 .createdAt(report.getCreatedAt()) // Kế thừa từ BaseEntity
                 .referencePinId(refPinId)
+                .resolvedBy(report.getResolvedBy() != null ? report.getResolvedBy().getUsername() : "Hệ thống")
                 .build();
     }
 }

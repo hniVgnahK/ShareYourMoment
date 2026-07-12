@@ -8,6 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
+
 @Repository
 public interface ReportRepository extends JpaRepository<Report, Long> {
     // Hàm chống spam: Kiểm tra xem User này đã từng report cái Target này chưa?
@@ -17,5 +19,9 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     Page<Report> findByStatusOrderByCreatedAtAsc(ReportStatus status, Pageable pageable);
     long countByStatus(ReportStatus status);
     // TÌM TẤT CẢ CÁC BÁO CÁO CỦA CÙNG 1 ĐỐI TƯỢNG ĐANG CHỜ XỬ LÝ
-    java.util.List<Report> findByTargetTypeAndTargetIdAndStatus(ReportTargetType targetType, Long targetId, ReportStatus status);
+    List<Report> findByTargetTypeAndTargetIdAndStatus(ReportTargetType targetType, Long targetId, ReportStatus status);
+    // Lấy Lịch sử các báo cáo ĐÃ XỬ LÝ bởi CHÍNH MOD HIỆN TẠI
+    Page<Report> findByStatusNotAndResolvedByIdOrderByUpdatedAtDesc(ReportStatus status, Long resolvedById, Pageable pageable);
+    // Dành cho Admin: Lấy TOÀN BỘ Lịch sử các báo cáo ĐÃ XỬ LÝ
+    Page<Report> findByStatusNotOrderByUpdatedAtDesc(ReportStatus status, Pageable pageable);
 }

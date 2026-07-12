@@ -58,6 +58,7 @@ public class SecurityConfig {
 
                         // Chỉ admin được truy cập
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN")
+                        .requestMatchers("/api/tags/admin/**").hasAnyRole("ADMIN")
 
                         // Mở cổng kết nối cho web socket (Handshake ban đầu)
                         .requestMatchers("/ws/**").permitAll()

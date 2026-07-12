@@ -11,17 +11,14 @@ import java.time.LocalDate;
 public class UpdateProfileRequest {
     @NotBlank(message = "Username không được để trống")
     private String username;
-
     private String avatarUrl;
-
     private String coverUrl;
-
     private String bio;
-
     private String phoneNumber;
-
     @Past(message = "Ngày sinh phải là một ngày trong quá khứ")
     private LocalDate dateOfBirth;
-
     private Gender gender;
+    private boolean isPhonePublic;
+    private boolean isDobPublic;
+    private boolean isGenderPublic;
 }

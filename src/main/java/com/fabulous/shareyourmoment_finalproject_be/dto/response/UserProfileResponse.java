@@ -23,4 +23,7 @@ public class UserProfileResponse {
     private long postCount;
     // Cờ xác định tài khoản có mật khẩu hợp lệ (Tài khoản tạo tay) hay không
     private boolean hasPassword;
+    private boolean isPhonePublic;
+    private boolean isDobPublic;
+    private boolean isGenderPublic;
 }

@@ -5,6 +5,7 @@ import com.fabulous.shareyourmoment_finalproject_be.dto.request.ResolveReportReq
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportResponse;
 import com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportStatsResponse;
+import com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportTargetType;
 import com.fabulous.shareyourmoment_finalproject_be.service.ReportService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -45,5 +46,33 @@ public class ReportController {
     @GetMapping("/stats")
     public ResponseEntity<ReportStatsResponse> getReportStats() {
         return ResponseEntity.ok(reportService.getReportStats());
+    }
+
+    // API Lấy danh sách lịch sử đã xử lý
+    @GetMapping("/resolved")
+    public ResponseEntity<PageResponse<ReportResponse>> getResolvedReports(
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return ResponseEntity.ok(reportService.getResolvedReports(page, size));
+    }
+
+    // Cập nhật API Phạt trực tiếp (Thêm tham số reason)
+    @PostMapping("/direct-punish")
+    public ResponseEntity<String> directPunish(
+            @RequestParam("targetType") ReportTargetType targetType,
+            @RequestParam("targetId") Long targetId,
+            @RequestParam(value = "reason", defaultValue = "OTHER") com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportReason reason,
+            @RequestParam(value = "modNote", defaultValue = "") String modNote) {
+
+        reportService.directPunish(targetType, targetId, reason, modNote);
+        return ResponseEntity.ok("Đã thực thi lệnh phạt trực tiếp thành công.");
+    }
+
+    // Lấy toàn bộ nhật ký hệ thống (Chỉ dành cho Admin)
+    @GetMapping("/all-resolved")
+    public ResponseEntity<PageResponse<ReportResponse>> getAllResolvedReports(
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return ResponseEntity.ok(reportService.getAllResolvedReports(page, size));
     }
 }

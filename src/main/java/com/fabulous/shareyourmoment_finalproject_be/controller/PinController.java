@@ -59,10 +59,12 @@ public class PinController {
     public ResponseEntity<PageResponse<PinResponse>> getUserProfilePins(
             @PathVariable("userId") Long userId,
             @RequestParam(value = "tab", defaultValue = "all") String tab,
+            @RequestParam(value = "q", defaultValue = "") String keyword,
+            @RequestParam(value = "sort", defaultValue = "newest") String sort,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
 
-        return ResponseEntity.ok(pinService.getUserProfilePins(userId, tab, page, size));
+        return ResponseEntity.ok(pinService.getUserProfilePins(userId, tab, keyword, sort, page, size));
     }
 
     // API Bảng tin cá nhân hóa (Yêu cầu Token đăng nhập)

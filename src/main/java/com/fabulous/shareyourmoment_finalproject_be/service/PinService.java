@@ -13,7 +13,7 @@ public interface PinService {
     List<PinResponse> getRecommendedPins(Long pinId);
     PinResponse editPin(Long pinId, EditPinRequest request);
     void deletePin(Long pinId);
-    PageResponse<PinResponse> getUserProfilePins(Long userId, String tab, int  page, int size);
+    PageResponse<PinResponse> getUserProfilePins(Long userId, String tab, String keyword, String sort, int page, int size);
     PageResponse<PinResponse> getHomeFeed(int page, int size);
     PinResponse getPinById(Long id);
     PageResponse<PinResponse> getUnorganizedPins(Long userId, int page, int size);

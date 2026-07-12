@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -189,22 +190,30 @@ public class PinServiceImpl implements PinService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<PinResponse> getUserProfilePins(Long userId, String tab, int page, int size) {
+    public PageResponse<PinResponse> getUserProfilePins(Long userId, String tab, String keyword, String sort, int page, int size) {
+        Sort sortObj;
+        if ("a_z".equalsIgnoreCase(sort)) {
+            sortObj = Sort.by("title").ascending();
+        } else if ("z_a".equalsIgnoreCase(sort)) {
+            sortObj = Sort.by("title").descending();
+        } else {
+            sortObj = Sort.by("id").descending(); // Mặc định: Mới nhất
+        }
         // Khởi tạo đối tượng phân trang
         Pageable pageable = org.springframework.data.domain.PageRequest.of(page, size);
         Page<Pin> pinPage;
 
-        // Dựa vào giá trị của tab để gọi câu lệnh truy vấn phù hợp
+        // Gọi Query tương ứng
         switch (tab.toLowerCase()) {
             case "created":
-                pinPage = pinRepository.findCreatedPinsByUserId(userId, pageable);
+                pinPage = pinRepository.findCreatedPinsByUserId(userId, keyword, pageable);
                 break;
             case "saved":
-                pinPage = pinRepository.findSavedPinsFromOthers(userId, pageable);
+                pinPage = pinRepository.findSavedPinsFromOthers(userId, keyword, pageable);
                 break;
             case "all":
             default:
-                pinPage = pinRepository.findAllProfilePins(userId, pageable);
+                pinPage = pinRepository.findAllProfilePins(userId, keyword, pageable);
                 break;
         }
 
@@ -214,7 +223,7 @@ public class PinServiceImpl implements PinService {
                 .collect(java.util.stream.Collectors.toList());
 
         // Đóng gói vào đối tượng PageResponse chuẩn
-        return com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse.<PinResponse>builder()
+        return PageResponse.<PinResponse>builder()
                 .content(content)
                 .pageNumber(pinPage.getNumber())
                 .pageSize(pinPage.getSize())
@@ -284,6 +293,9 @@ public class PinServiceImpl implements PinService {
 
     // Hàm chuyển đổi Entity -> DTO
     private PinResponse mapToResponse(Pin pin) {
+        // Dùng pinTagRepository để lấy danh sách tên các thẻ của bức ảnh này
+        List<String> tags = pinTagRepository.findTagNamesByPinId(pin.getId());
+
         return PinResponse.builder()
                 .id(pin.getId())
                 .imageUrl(pin.getImageUrl())
@@ -292,6 +304,7 @@ public class PinServiceImpl implements PinService {
                 .authorId(pin.getUser().getId())
                 .authorName(pin.getUser().getActualUsername())
                 .authorAvatar(pin.getUser().getAvatarUrl())
+                .tags(tags)
                 .build();
     }
 }

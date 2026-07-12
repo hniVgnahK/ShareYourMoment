@@ -75,6 +75,18 @@ public class User extends BaseEntity implements UserDetails {
     @Column(name = "reset_otp_expiry")
     private LocalDateTime resetOtpExpiry;
 
+    @Column(name = "is_phone_public", nullable = false)
+    @Builder.Default
+    private boolean isPhonePublic = false;
+
+    @Column(name = "is_dob_public", nullable = false)
+    @Builder.Default
+    private boolean isDobPublic = false;
+
+    @Column(name = "is_gender_public", nullable = false)
+    @Builder.Default
+    private boolean isGenderPublic = false;
+
     // Map Role của DB thành Quyền của Spring Security
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities(){

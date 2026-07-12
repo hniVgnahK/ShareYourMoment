@@ -20,7 +20,11 @@ public interface PinRepository extends JpaRepository<Pin, Long> {
             String descriptionKeyword,
             Pageable pageable
     );
-    // Thay thế hàm findAll cũ thành hàm chỉ lấy các ảnh CHƯA BỊ XÓA
+    // SỬA: Thêm JOIN FETCH p.user để tránh N+1 Query
+    @Query(value = "SELECT p FROM Pin p JOIN FETCH p.user " +
+            "WHERE p.isDeleted = false " +
+            "ORDER BY p.id DESC",
+            countQuery = "SELECT count(p) FROM Pin p WHERE p.isDeleted = false")
     Page<Pin> findAllByIsDeletedFalseOrderByIdDesc(Pageable pageable);
     List<Pin> findAllByOrderByCreatedAtDesc();
 
@@ -46,22 +50,24 @@ public interface PinRepository extends JpaRepository<Pin, Long> {
     Page<Pin> searchPinsGlobal(@Param("keyword") String keyword, Pageable pageable);
 
     // Lấy ảnh người dùng tạo
-    @Query("SELECT p FROM Pin p WHERE p.user.id = :userId AND p.isDeleted = false ORDER BY p.createdAt DESC")
-    Page<Pin> findCreatedPinsByUserId(@Param("userId") Long userId, Pageable pageable);
+    @Query("SELECT p FROM Pin p WHERE p.user.id = :userId AND p.isDeleted = false " +
+            "AND (:keyword IS NULL OR :keyword = '' OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    Page<Pin> findCreatedPinsByUserId(@Param("userId") Long userId, @Param("keyword") String keyword, Pageable pageable);
 
-    // Lấy ảnh người dùng lưu lại (trong bảng của họ hoặc các bảng họ tham gia cộng tác với quyền editor)
+    // Lấy ảnh người dùng lưu lại
     @Query("SELECT p FROM Pin p WHERE p.isDeleted = false AND p.user.id != :userId AND EXISTS " +
             "(SELECT bp FROM BoardPin bp WHERE bp.pin = p AND (bp.board.user.id = :userId OR EXISTS " +
-            "(SELECT 1 FROM BoardCollaborator bc WHERE bc.board = bp.board AND bc.user.id = :userId AND bc.status = 'ACCEPTED')))")
-    Page<Pin> findSavedPinsFromOthers(@Param("userId") Long userId, Pageable pageable);
+            "(SELECT 1 FROM BoardCollaborator bc WHERE bc.board = bp.board AND bc.user.id = :userId AND bc.status = 'ACCEPTED'))) " +
+            "AND (:keyword IS NULL OR :keyword = '' OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    Page<Pin> findSavedPinsFromOthers(@Param("userId") Long userId, @Param("keyword") String keyword, Pageable pageable);
 
-    // Lấy TẤT CẢ ảnh liên quan đến User này, tự động loại bỏ trùng lặp bằng DISTINCT
+    // Lấy TẤT CẢ ảnh liên quan đến User này
     @Query("SELECT DISTINCT p FROM Pin p WHERE p.isDeleted = false AND " +
             "(p.user.id = :userId OR " +
             "EXISTS (SELECT bp FROM BoardPin bp WHERE bp.pin = p AND (bp.board.user.id = :userId OR EXISTS " +
             "(SELECT 1 FROM BoardCollaborator bc WHERE bc.board = bp.board AND bc.user.id = :userId AND bc.status = 'ACCEPTED')))) " +
-            "ORDER BY p.id DESC")
-    Page<Pin> findAllProfilePins(@Param("userId") Long userId, Pageable pageable);
+            "AND (:keyword IS NULL OR :keyword = '' OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    Page<Pin> findAllProfilePins(@Param("userId") Long userId, @Param("keyword") String keyword, Pageable pageable);
 
     @Modifying
     @Query("UPDATE Pin p SET p.isDeleted = true WHERE p.user.id = :userId")
@@ -69,16 +75,20 @@ public interface PinRepository extends JpaRepository<Pin, Long> {
 
     long countByIsDeletedFalse();
 
-    // Lấy danh sách ảnh từ những người mà User đang theo dõi
-    @Query("SELECT p FROM Pin p WHERE p.isDeleted = false AND p.user.id IN " +
+    // SỬA: Thêm JOIN FETCH p.user
+    @Query(value = "SELECT p FROM Pin p JOIN FETCH p.user " +
+            "WHERE p.isDeleted = false AND p.user.id IN " +
             "(SELECT uf.following.id FROM UserFollow uf WHERE uf.follower.id = :userId) " +
-            "ORDER BY p.createdAt DESC")
+            "ORDER BY p.createdAt DESC",
+            countQuery = "SELECT count(p) FROM Pin p WHERE p.isDeleted = false AND p.user.id IN (SELECT uf.following.id FROM UserFollow uf WHERE uf.follower.id = :userId)")
     Page<Pin> findPinsFromFollowing(@Param("userId") Long userId, Pageable pageable);
 
-    // Lấy danh sách ảnh Toàn cầu (Khám phá) nhưng LOẠI TRỪ ảnh của bản thân và người đã theo dõi
-    @Query("SELECT p FROM Pin p WHERE p.isDeleted = false AND p.user.id != :userId AND p.user.id NOT IN " +
+    // SỬA: Thêm JOIN FETCH p.user
+    @Query(value = "SELECT p FROM Pin p JOIN FETCH p.user " +
+            "WHERE p.isDeleted = false AND p.user.id != :userId AND p.user.id NOT IN " +
             "(SELECT uf.following.id FROM UserFollow uf WHERE uf.follower.id = :userId) " +
-            "ORDER BY p.createdAt DESC")
+            "ORDER BY p.createdAt DESC",
+            countQuery = "SELECT count(p) FROM Pin p WHERE p.isDeleted = false AND p.user.id != :userId AND p.user.id NOT IN (SELECT uf.following.id FROM UserFollow uf WHERE uf.follower.id = :userId)")
     Page<Pin> findGlobalPinsForFeed(@Param("userId") Long userId, Pageable pageable);
 
     // Đếm số bài đăng của một người dùng (không tính các bài đã bị xóa mềm)

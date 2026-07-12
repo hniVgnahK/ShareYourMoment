@@ -16,17 +16,15 @@ public class PexelsService {
     @Value("${app.pexels.api-key}")
     private String apiKey;
     private final RestTemplate restTemplate = new RestTemplate();
-    public List<PexelsResponse.PexelsPhoto> fetchCuratedPhotos() {
-        // Cấu hình URL lấy 20 ảnh chủ đề "art" và "wallpaper" đẹp mắt
-        String url = "https://api.pexels.com/v1/search?query=art&per_page=20";
+    // SỬA: Thêm tham số query và perPage để tái sử dụng nhiều lần
+    public List<PexelsResponse.PexelsPhoto> searchPhotos(String query, int perPage) {
+        String url = "https://api.pexels.com/v1/search?query=" + query + "&per_page=" + perPage;
 
         try {
-            // Thiết lập Header chứa API Key theo đúng quy định của Pexels
             HttpHeaders headers = new HttpHeaders();
             headers.set("Authorization", apiKey);
             HttpEntity<String> entity = new HttpEntity<>(headers);
 
-            // Gọi API
             ResponseEntity<PexelsResponse> response = restTemplate.exchange(
                     url, HttpMethod.GET, entity, PexelsResponse.class);
 
@@ -34,7 +32,7 @@ public class PexelsService {
                 return response.getBody().getPhotos();
             }
         } catch (Exception e) {
-            System.err.println("Lỗi khi gọi Pexels API: " + e.getMessage());
+            System.err.println("Lỗi khi gọi Pexels API (" + query + "): " + e.getMessage());
         }
         return Collections.emptyList();
     }

@@ -5,6 +5,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -19,8 +20,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findByUsernameContainingIgnoreCaseAndStatusNot(String keyword, String status, Pageable pageable);
     long countByStatus(String status);
     long countByStatusAndCreatedAtAfter(String status, java.time.LocalDateTime date);
-    @Query(value = "SELECT * FROM users WHERE status != 'DELETED' ORDER BY RAND() LIMIT 5", nativeQuery = true)
-    List<User> findSuggestedCreators();
+    @Query(value = "SELECT * FROM users WHERE status != 'DELETED' AND id != :userId ORDER BY RAND() LIMIT 5", nativeQuery = true)
+    List<User> findSuggestedCreators(@Param("userId") Long userId);
     // Đếm số lượng user có thời hạn khóa lớn hơn thời gian hiện tại
     long countByLockedUntilAfter(java.time.LocalDateTime date);
     // Dành cho Admin tìm kiếm theo cả Tên hoặc Email
