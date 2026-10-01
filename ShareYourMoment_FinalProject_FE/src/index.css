@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+/* === CUSTOM UI TỪ THIẾT KẾ VIVID AURA === */
+
+/* Hiệu ứng Kính mờ (Glassmorphism) */
+.glass-overlay {
+    background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0) 100%);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.05);
+}
+
+/* Lưới ảnh Masonry */
+.masonry-grid {
+    column-width: 236px;
+    column-gap: 16px;
+    width: 100%;
+    margin: 0 auto;
+}
+@media (min-width: 1024px) {
+    .masonry-grid {
+        column-width: 236px;
+        column-gap: 16px;
+        width: 100%;
+        margin: 0 auto;
+    }
+}
+.masonry-item {
+    break-inside: avoid;
+    margin-bottom: 16px;
+    display: inline-block;
+    width: 100%;
+}
+
+/* Hiệu ứng Label nổi (Floating Label) cho Input */
+.input-floating-label:focus-within label,
+.input-floating-label input:not(:placeholder-shown) + label {
+    transform: translateY(-50%) scale(0.85);
+    top: 0;
+    color: var(--color-primary, #b7001a); /* Lấy theo mã màu Primary trong DESIGN.md */
+    background-color: #ffffff;
+    padding: 0 4px;
+}
+.input-floating-label input:focus {
+    border-color: var(--color-primary, #b7001a);
+    box-shadow: 0 0 0 1px var(--color-primary, #b7001a);
+}
+
+/* === HIỆU ỨNG CUỘN VÔ TẬN CHO LƯỚI ẢNH === */
+@keyframes scroll-up {
+    0% { transform: translateY(0); }
+    100% { transform: translateY(-50%); }
+}
+
+@keyframes scroll-down {
+    0% { transform: translateY(-50%); }
+    100% { transform: translateY(0); }
+}
+
+.animate-scroll-up {
+    animation: scroll-up 25s linear infinite;
+}
+
+.animate-scroll-down {
+    animation: scroll-down 25s linear infinite;
+}
+
+/* Tạm dừng hiệu ứng khi di chuột vào để người dùng dễ nhìn */
+.group-scroll:hover .animate-scroll-up,
+.group-scroll:hover .animate-scroll-down {
+    animation-play-state: paused;
+}
