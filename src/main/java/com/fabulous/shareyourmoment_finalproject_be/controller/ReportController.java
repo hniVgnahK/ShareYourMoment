@@ -75,4 +75,16 @@ public class ReportController {
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ResponseEntity.ok(reportService.getAllResolvedReports(page, size));
     }
+
+    @GetMapping("/stats/reasons")
+    public ResponseEntity<java.util.List<com.fabulous.shareyourmoment_finalproject_be.dto.response.ReasonStatResponse>> getReasonStats() {
+        return ResponseEntity.ok(reportService.getReasonStats());
+    }
+
+    @GetMapping("/stats/blacklist")
+    public ResponseEntity<PageResponse<com.fabulous.shareyourmoment_finalproject_be.dto.response.BlacklistUserResponse>> getBlacklistedUsers(
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size) {
+        return ResponseEntity.ok(reportService.getBlacklistedUsers(page, size));
+    }
 }

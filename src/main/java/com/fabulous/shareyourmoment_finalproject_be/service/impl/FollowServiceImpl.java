@@ -123,7 +123,7 @@ public class FollowServiceImpl implements FollowService {
     private UserSearchResponse mapToUserSearchResponse(User user) {
         return UserSearchResponse.builder()
                 .id(user.getId()) //
-                .username(user.getUsername()) //
+                .username(user.getActualUsername()) //
                 .avatarUrl(user.getAvatarUrl()) //
                 .build();
     }

@@ -2,12 +2,12 @@ package com.fabulous.shareyourmoment_finalproject_be.service;
 
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.ReportRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.ResolveReportRequest;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportResponse;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportStatsResponse;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.*;
 import com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportReason;
 import com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportTargetType;
 import org.springframework.data.domain.PageRequest;
+
+import java.util.List;
 
 public interface ReportService {
     void createReport(ReportRequest request);
@@ -19,4 +19,6 @@ public interface ReportService {
     // Hàm Phạt trực tiếp không thông qua hàng đợi (Proactive Moderation)
     void directPunish(ReportTargetType targetType, Long targetId, ReportReason reason, String modNote);
     PageResponse<ReportResponse> getAllResolvedReports(int page, int size);
+    List<ReasonStatResponse> getReasonStats();
+    PageResponse<BlacklistUserResponse> getBlacklistedUsers(int page, int size);
 }

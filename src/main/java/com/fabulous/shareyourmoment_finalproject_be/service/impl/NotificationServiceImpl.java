@@ -106,7 +106,7 @@ public class NotificationServiceImpl implements NotificationService {
         if (notification.getSender() != null) {
             senderDto = UserSearchResponse.builder()
                     .id(notification.getSender().getId())
-                    .username(notification.getSender().getUsername())
+                    .username(notification.getSender().getActualUsername())
                     .avatarUrl(notification.getSender().getAvatarUrl())
                     .build();
         }
@@ -118,6 +118,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .referenceId(notification.getReferenceId())
                 .isRead(notification.isRead())
                 .createdAt(notification.getCreatedAt())
+                .message(notification.getMessage())
                 .build();
     }
 }

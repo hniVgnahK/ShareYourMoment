@@ -2,9 +2,7 @@ package com.fabulous.shareyourmoment_finalproject_be.service.impl;
 
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.ReportRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.ResolveReportRequest;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportResponse;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportStatsResponse;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.*;
 import com.fabulous.shareyourmoment_finalproject_be.entity.Comment;
 import com.fabulous.shareyourmoment_finalproject_be.entity.Pin;
 import com.fabulous.shareyourmoment_finalproject_be.entity.Report;
@@ -52,8 +50,12 @@ public class ReportServiceImpl implements ReportService {
         User currentUser = getCurrentUser();
 
         // 1. CHỐNG SPAM: Kiểm tra xem User này đã report đối tượng này chưa?
-        boolean alreadyReported = reportRepository.existsByReporterIdAndTargetTypeAndTargetId(
-                currentUser.getId(), request.getTargetType(), request.getTargetId());
+        boolean alreadyReported = reportRepository.existsByReporterIdAndTargetTypeAndTargetIdAndStatus(
+                currentUser.getId(),
+                request.getTargetType(),
+                request.getTargetId(),
+                ReportStatus.PENDING // Chỉ tìm các báo cáo đang PENDING
+        );
 
         if (alreadyReported) {
             throw new RuntimeException("Bạn đã gửi báo cáo cho đối tượng này rồi. Vui lòng chờ quản trị viên xử lý.");
@@ -207,11 +209,14 @@ public class ReportServiceImpl implements ReportService {
     @Override
     @Transactional(readOnly = true)
     public ReportStatsResponse getReportStats() {
-        // Đếm số báo cáo PENDING
+        // Lấy thông tin người dùng (Mod) đang đăng nhập hiện tại
+        User currentMod = getCurrentUser();
+
+        // Đếm số báo cáo PENDING (Cái này vẫn đếm tổng hệ thống để Mod nào cũng thấy việc cần làm)
         long pending = reportRepository.countByStatus(ReportStatus.PENDING);
 
-        // Đếm số báo cáo RESOLVED
-        long resolved = reportRepository.countByStatus(ReportStatus.RESOLVED);
+        // Đếm số báo cáo RESOLVED CHỈ CỦA MOD NÀY ĐÃ XỬ LÝ
+        long resolved = reportRepository.countByStatusAndResolvedById(ReportStatus.RESOLVED, currentMod.getId());
 
         // Đếm số User đang bị khóa (lockedUntil > Now)
         long activeBans = userRepository.countByLockedUntilAfter(LocalDateTime.now());
@@ -324,6 +329,28 @@ public class ReportServiceImpl implements ReportService {
             notificationService.sendNotification(null, dup.getReporter(), NotificationType.REPORT_APPROVED, dup.getId());
         }
         reportRepository.saveAll(duplicateReports);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReasonStatResponse> getReasonStats() {
+        return reportRepository.countReportsByReason();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<BlacklistUserResponse> getBlacklistedUsers(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<BlacklistUserResponse> blacklistPage = reportRepository.findBlacklistedUsers(pageable);
+
+        return PageResponse.<BlacklistUserResponse>builder()
+                .content(blacklistPage.getContent())
+                .pageNumber(blacklistPage.getNumber())
+                .pageSize(blacklistPage.getSize())
+                .totalElements(blacklistPage.getTotalElements())
+                .totalPages(blacklistPage.getTotalPages())
+                .isLast(blacklistPage.isLast())
+                .build();
     }
 
     private ReportResponse mapToResponse(Report report) {

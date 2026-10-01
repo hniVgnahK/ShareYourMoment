@@ -15,4 +15,5 @@ public class NotificationResponse {
     private Long referenceId;          // ID của bài viết/người dùng để FE làm link bấm vào
     private boolean isRead;            // Trạng thái đã đọc
     private LocalDateTime createdAt;   // Thời gian xảy ra
+    private String message;
 }

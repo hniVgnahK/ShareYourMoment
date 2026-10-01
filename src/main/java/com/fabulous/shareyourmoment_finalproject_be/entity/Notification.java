@@ -39,4 +39,7 @@ public class Notification extends BaseEntity {
     @Builder.Default
     @Column(name = "is_read", nullable = false)
     private boolean isRead = false;
+
+    @Column(length = 1000)
+    private String message; // Bổ sung cột chứa nội dung Phát thanh toàn cầu
 }

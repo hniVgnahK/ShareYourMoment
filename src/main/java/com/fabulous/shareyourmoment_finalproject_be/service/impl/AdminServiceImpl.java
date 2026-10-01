@@ -2,9 +2,9 @@ package com.fabulous.shareyourmoment_finalproject_be.service.impl;
 
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.BanUserRequest;
 import com.fabulous.shareyourmoment_finalproject_be.dto.request.UpdateAccountRoleRequest;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.AdminUserResponse;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.DashboardResponse;
-import com.fabulous.shareyourmoment_finalproject_be.dto.response.PageResponse;
+import com.fabulous.shareyourmoment_finalproject_be.dto.response.*;
+import com.fabulous.shareyourmoment_finalproject_be.entity.Notification;
+import com.fabulous.shareyourmoment_finalproject_be.entity.Report;
 import com.fabulous.shareyourmoment_finalproject_be.entity.User;
 import com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportStatus;
 import com.fabulous.shareyourmoment_finalproject_be.repository.*;
@@ -12,7 +12,10 @@ import com.fabulous.shareyourmoment_finalproject_be.service.AdminService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +35,8 @@ public class AdminServiceImpl implements AdminService {
     private final ReportRepository reportRepository;
     private final PinTagRepository  pinTagRepository;
     private final StringRedisTemplate redisTemplate;
+    private final NotificationRepository notificationRepository;
+    private final SimpMessagingTemplate simpMessagingTemplate;
 
     @Override
     @Transactional
@@ -194,6 +199,126 @@ public class AdminServiceImpl implements AdminService {
                 .build();
     }
 
+    // 1. LẤY DANH SÁCH MOD
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AdminUserResponse> getMods(String keyword, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, org.springframework.data.domain.Sort.by("createdAt").descending());
+
+        Page<User> modPage = userRepository.searchModsByKeyword(keyword, pageable);
+
+        java.util.List<AdminUserResponse> content = modPage.getContent().stream()
+                .map(u -> AdminUserResponse.builder()
+                        .id(u.getId())
+                        .username(u.getActualUsername())
+                        .email(u.getEmail())
+                        .avatarUrl(u.getAvatarUrl())
+                        .role(u.getRole())
+                        .status(u.getStatus())
+                        .createdAt(u.getCreatedAt())
+                        .build())
+                .collect(Collectors.toList());
+
+        return PageResponse.<AdminUserResponse>builder()
+                .content(content)
+                .pageNumber(modPage.getNumber())
+                .pageSize(modPage.getSize())
+                .totalElements(modPage.getTotalElements())
+                .totalPages(modPage.getTotalPages())
+                .isLast(modPage.isLast())
+                .build();
+    }
+
+    // 2. LẤY SỐ LIỆU KPI CỦA MOD
+    @Override
+    @Transactional(readOnly = true)
+    public ModKpiResponse getModKpi(Long modId) {
+        LocalDateTime sevenDaysAgo = LocalDateTime.now().minusDays(7);
+        LocalDateTime thirtyDaysAgo = LocalDateTime.now().minusDays(30);
+
+        return ModKpiResponse.builder()
+                .sevenDays(calculateMetrics(modId, sevenDaysAgo))
+                .thirtyDays(calculateMetrics(modId, thirtyDaysAgo))
+                .allTime(calculateAllTimeMetrics(modId))
+                .build();
+    }
+
+    // 3. LẤY LỊCH SỬ KIỂM DUYỆT CỦA MOD
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ReportResponse> getModAuditLog(Long modId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+
+        Page<Report> reportPage = reportRepository.findByStatusNotAndResolvedByIdOrderByUpdatedAtDesc(
+                ReportStatus.PENDING, modId, pageable);
+
+        List<com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportResponse> content = reportPage.getContent().stream()
+                .map(r -> com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportResponse.builder()
+                        .id(r.getId())
+                        .targetType(r.getTargetType())
+                        .targetId(r.getTargetId())
+                        .reason(r.getReason())
+                        .status(r.getStatus())
+                        .createdAt(r.getCreatedAt())
+                        .build())
+                .collect(Collectors.toList());
+
+        return PageResponse.<com.fabulous.shareyourmoment_finalproject_be.dto.response.ReportResponse>builder()
+                .content(content)
+                .pageNumber(reportPage.getNumber())
+                .pageSize(reportPage.getSize())
+                .totalElements(reportPage.getTotalElements())
+                .totalPages(reportPage.getTotalPages())
+                .isLast(reportPage.isLast())
+                .build();
+    }
+
+    // 4. CHẠY NGẦM GỬI THÔNG BÁO TOÀN CẦU THEO LÔ (BATCH)
+    @Async // Lệnh chạy nền
+    @Override
+    @Transactional
+    public void sendGlobalBroadcast(String message, User admin) {
+        int pageNumber = 0;
+        int batchSize = 500; // Mỗi lô lấy 500 người
+        Page<User> usersPage;
+
+        do {
+            Pageable pageable = PageRequest.of(pageNumber, batchSize);
+            usersPage = userRepository.findAll(pageable); // Hoặc viết thêm hàm tìm những user trạng thái ACTIVE
+
+           List<Notification> batch = new java.util.ArrayList<>();
+
+            for (User user : usersPage.getContent()) {
+                // Đóng gói thông báo
+                com.fabulous.shareyourmoment_finalproject_be.entity.Notification notif = com.fabulous.shareyourmoment_finalproject_be.entity.Notification.builder()
+                        .sender(admin)
+                        .recipient(user)
+                        .type(com.fabulous.shareyourmoment_finalproject_be.entity.enums.NotificationType.SYSTEM_BROADCAST)
+                        .message(message) // Gắn nội dung Broadcast
+                        .isRead(false)
+                        .build();
+                batch.add(notif);
+            }
+
+            // Lưu toàn bộ lô vào DB
+            List<Notification> savedBatch = notificationRepository.saveAll(batch);
+
+            // Gửi qua WebSocket cho người dùng đang online (Tùy chọn)
+            for (Notification n : savedBatch) {
+                NotificationResponse res = com.fabulous.shareyourmoment_finalproject_be.dto.response.NotificationResponse.builder()
+                        .id(n.getId())
+                        .type(n.getType())
+                        .message(n.getMessage())
+                        .isRead(n.isRead())
+                        .createdAt(n.getCreatedAt())
+                        .build();
+                simpMessagingTemplate.convertAndSendToUser(n.getRecipient().getEmail(), "/queue/notifications", res);
+            }
+
+            pageNumber++;
+        } while (usersPage.hasNext()); // Lặp lại cho đến khi hết dữ liệu
+    }
+
     // Hàm Helper để chuyển đổi List<Object[]> từ Repository sang List<TagStatistic>
     private List<DashboardResponse.TagStatistic> mapToTagStatistics(List<Object[]> rawData) {
         return rawData.stream().map(data -> DashboardResponse.TagStatistic.builder()
@@ -230,5 +355,23 @@ public class AdminServiceImpl implements AdminService {
             }
         }
         return total;
+    }
+
+    // Hàm phụ trợ (Helper method) để tránh lặp lại code
+    private com.fabulous.shareyourmoment_finalproject_be.dto.response.ModKpiResponse.KpiMetrics calculateMetrics(Long modId, java.time.LocalDateTime date) {
+        return com.fabulous.shareyourmoment_finalproject_be.dto.response.ModKpiResponse.KpiMetrics.builder()
+                .total(reportRepository.countByResolvedByIdAndUpdatedAtAfter(modId, date))
+                .approved(reportRepository.countByStatusAndResolvedByIdAndUpdatedAtAfter(com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportStatus.RESOLVED, modId, date))
+                .dismissed(reportRepository.countByStatusAndResolvedByIdAndUpdatedAtAfter(com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportStatus.DISMISSED, modId, date))
+                .build();
+    }
+
+    // Hàm phụ trợ cho mốc Toàn thời gian
+    private com.fabulous.shareyourmoment_finalproject_be.dto.response.ModKpiResponse.KpiMetrics calculateAllTimeMetrics(Long modId) {
+        return com.fabulous.shareyourmoment_finalproject_be.dto.response.ModKpiResponse.KpiMetrics.builder()
+                .total(reportRepository.countByResolvedById(modId))
+                .approved(reportRepository.countByStatusAndResolvedById(com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportStatus.RESOLVED, modId))
+                .dismissed(reportRepository.countByStatusAndResolvedById(com.fabulous.shareyourmoment_finalproject_be.entity.enums.ReportStatus.DISMISSED, modId))
+                .build();
     }
 }

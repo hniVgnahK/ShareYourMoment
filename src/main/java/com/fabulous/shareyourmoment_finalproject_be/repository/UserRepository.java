@@ -26,4 +26,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     long countByLockedUntilAfter(java.time.LocalDateTime date);
     // Dành cho Admin tìm kiếm theo cả Tên hoặc Email
     Page<User> findByUsernameContainingIgnoreCaseOrEmailContainingIgnoreCase(String username, String email, Pageable pageable);
+    // Dành cho trang Quản lý Mod
+    @Query("SELECT u FROM User u WHERE u.role = 'MOD' AND (LOWER(u.username) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    Page<User> searchModsByKeyword(@Param("keyword") String keyword, Pageable pageable);
 }
